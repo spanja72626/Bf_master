@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-v5-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-v6-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-v5-
+            buildozer-kivy24-v6-
 
       - name: Install Android & Buildozer system packages
         run: |
@@ -79,14 +79,22 @@ jobs:
 
       - name: Compile Debug APK
         run: |
+          unset ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
           set +e
-          buildozer -v android debug 2>&1 | tee buildozer.log | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
+          buildozer -v android debug 2>&1 | tee buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
           STATUS=${PIPESTATUS[0]}
           if [ $STATUS -ne 0 ]; then
-            echo "=== BUILDOZER FAILED (exit $STATUS) - LAST 120 LINES ==="
-            tail -n 120 buildozer.log
+            echo "=== BUILDOZER FAILED (exit $STATUS) - REAL ERROR ABOVE ENV DUMP ==="
+            python -c 'import re; a=re.compile(r"\x1b\[[0-9;]*m"); ls=[a.sub("", l.rstrip("\n")) for l in open("buildozer.log", errors="replace")]; cut=next((i+1 for i in range(len(ls)-1,-1,-1) if "# Command failed:" in ls[i]), len(ls)); print("\n".join(ls[max(0,cut-120):cut]))'
             exit $STATUS
           fi
+
+      - name: Upload Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildozer-error-log
+          path: buildozer.log
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
