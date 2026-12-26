@@ -28,17 +28,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-v2-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-
+            buildozer-kivy24-v2-
 
       - name: Install Android & Buildozer system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip autoconf automake libtool \
-            libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev \
-            libssl-dev patchelf
-          pip install --upgrade pip buildozer cython==0.29.36
+          sudo apt-get install -y git zip unzip build-essential ccache gettext \
+            autoconf automake libtool libltdl-dev pkg-config zlib1g-dev \
+            libncurses-dev cmake libffi-dev libssl-dev patchelf
+          pip install --upgrade pip setuptools wheel cython==0.29.36
+          pip install --upgrade git+https://github.com/kivy/buildozer.git
 
       - name: Verify Python syntax before Android build
         run: |
@@ -46,7 +47,7 @@ jobs:
 
       - name: Compile Debug APK
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
