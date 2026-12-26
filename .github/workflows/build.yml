@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-v4-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-v5-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-v4-
+            buildozer-kivy24-v5-
 
       - name: Install Android & Buildozer system packages
         run: |
@@ -38,7 +38,7 @@ jobs:
           sudo apt-get install -y git zip unzip build-essential ccache gettext \
             autoconf automake libtool libltdl-dev pkg-config zlib1g-dev \
             libncurses-dev cmake libffi-dev libssl-dev patchelf
-          pip install --upgrade pip setuptools wheel cython==0.29.36
+          pip install --upgrade pip setuptools wheel "cython>=3.0,<3.4"
           pip install --upgrade git+https://github.com/kivy/buildozer.git
 
       - name: Prepare Android SDK (bypass 38.0.0-rc2 bug)
@@ -79,7 +79,14 @@ jobs:
 
       - name: Compile Debug APK
         run: |
-          buildozer -v android debug
+          set +e
+          buildozer -v android debug 2>&1 | tee buildozer.log | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "=== BUILDOZER FAILED (exit $STATUS) - LAST 120 LINES ==="
+            tail -n 120 buildozer.log
+            exit $STATUS
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
