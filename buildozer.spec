@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,ttf
 version = 3.0
 
-requirements = python3,kivy,numpy,matplotlib,pillow,kiwisolver,cycler,python-dateutil,pyparsing,six,packaging,fonttools,pyjnius
+requirements = python3,kivy,numpy,matplotlib,pillow,kiwisolver,cycler,python-dateutil,pyparsing,six,packaging,fonttools,pyjnius,charset-normalizer==3.3.2
 
 orientation = portrait
 fullscreen = 0
