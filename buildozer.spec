@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,ttf
 version = 3.0
 
-requirements = python3,kivy==2.3.0,numpy,matplotlib,pillow,kiwisolver,cycler,python-dateutil,pyparsing,six,packaging,fonttools,pyjnius
+requirements = python3,kivy==2.3.1,numpy,matplotlib,pillow,kiwisolver,cycler,python-dateutil,pyparsing,six,packaging,fonttools,pyjnius
 
 orientation = portrait
 fullscreen = 0
@@ -14,7 +14,7 @@ fullscreen = 0
 android.permissions = WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE
 android.api = 33
 android.minapi = 24
-android.ndk = 25b
+android.ndk = 28c
 android.archs = arm64-v8a
 android.accept_sdk_license = True
 android.allow_backup = True
