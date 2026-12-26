@@ -19,7 +19,7 @@ jobs:
           python-version: '3.11'
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-v3-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-v4-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-v3-
+            buildozer-kivy24-v4-
 
       - name: Install Android & Buildozer system packages
         run: |
@@ -44,10 +44,25 @@ jobs:
       - name: Prepare Android SDK (bypass 38.0.0-rc2 bug)
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
-          echo "Using sdkmanager: $SDKMANAGER"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          echo "Using real sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-33" "build-tools;34.0.0" "platform-tools"
+
+          sudo mkdir -p "$ANDROID_HOME/tools/bin"
+          sudo tee "$ANDROID_HOME/tools/bin/sdkmanager" > /dev/null << EOF
+          #!/usr/bin/env bash
+          REAL_SDKM="$SDKMANAGER"
+          for arg in "\$@"; do
+            if [[ "\$arg" == "--list"* ]]; then
+              "\$REAL_SDKM" "\$@" | grep -vE 'build-tools;[0-9.]+-'
+              exit \${PIPESTATUS[0]}
+            fi
+          done
+          exec "\$REAL_SDKM" "\$@"
+          EOF
+          sudo chmod +x "$ANDROID_HOME/tools/bin/sdkmanager"
+
           python - << 'EOF'
           import os
           sdk = os.environ["ANDROID_HOME"]
