@@ -80,6 +80,8 @@ jobs:
       - name: Compile Debug APK
         run: |
           unset ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
+          echo "charset-normalizer==3.3.2" > /tmp/p4a-constraints.txt
+          export PIP_CONSTRAINT=/tmp/p4a-constraints.txt
           set +e
           buildozer -v android debug 2>&1 | tee buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
           STATUS=${PIPESTATUS[0]}
