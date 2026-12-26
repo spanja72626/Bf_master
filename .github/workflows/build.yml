@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-v2-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-v3-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-v2-
+            buildozer-kivy24-v3-
 
       - name: Install Android & Buildozer system packages
         run: |
@@ -40,6 +40,23 @@ jobs:
             libncurses-dev cmake libffi-dev libssl-dev patchelf
           pip install --upgrade pip setuptools wheel cython==0.29.36
           pip install --upgrade git+https://github.com/kivy/buildozer.git
+
+      - name: Prepare Android SDK (bypass 38.0.0-rc2 bug)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-33" "build-tools;34.0.0" "platform-tools"
+          python - << 'EOF'
+          import os
+          sdk = os.environ["ANDROID_HOME"]
+          with open("buildozer.spec", "r", encoding="utf-8") as f:
+              txt = f.read()
+          patch = f"\nandroid.sdk_path = {sdk}\nandroid.skip_update = True\n\n[buildozer]"
+          with open("buildozer.spec", "w", encoding="utf-8") as f:
+              f.write(txt.replace("[buildozer]", patch, 1))
+          EOF
 
       - name: Verify Python syntax before Android build
         run: |
