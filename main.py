@@ -4690,4 +4690,22 @@ class BFMasterKivyApp(App):
 
 
 if __name__ == "__main__":
-    BFMasterKivyApp().run()
+    try:
+        BFMasterKivyApp().run()
+    except Exception:
+        import traceback
+        err_txt = traceback.format_exc()
+        from kivy.app import App
+        from kivy.uix.scrollview import ScrollView
+        from kivy.uix.label import Label
+
+        class _CrashApp(App):
+            def build(self):
+                sv = ScrollView()
+                lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top")
+                lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - 20, None)))
+                lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + 20))
+                sv.add_widget(lbl)
+                return sv
+
+        _CrashApp().run()
