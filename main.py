@@ -35,7 +35,33 @@ import sys
 for _p in (os.path.dirname(os.path.abspath(__file__)), "/storage/emulated/0/Download"):
     if _p and _p not in sys.path:
         sys.path.insert(0, _p)
-import engine as eng
+import tempfile
+_mpl_dir = os.path.join(os.environ.get("ANDROID_PRIVATE", tempfile.gettempdir()), "mplconfig")
+os.makedirs(_mpl_dir, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", _mpl_dir)
+
+def _show_crash_screen(err_txt):
+    from kivy.app import App
+    from kivy.uix.scrollview import ScrollView
+    from kivy.uix.label import Label
+
+    class _CrashApp(App):
+        def build(self):
+            sv = ScrollView()
+            lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top")
+            lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - 24, None)))
+            lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + 24))
+            sv.add_widget(lbl)
+            return sv
+
+    _CrashApp().run()
+
+try:
+    import engine as eng
+except Exception:
+    import traceback
+    _show_crash_screen(traceback.format_exc())
+    raise SystemExit(1)
 
 
 # Keep Android soft keyboard from hiding focused TextInput fields
