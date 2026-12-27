@@ -1,0 +1,40 @@
+name: Generate Release Keystore
+
+on:
+  workflow_dispatch:
+
+jobs:
+  make-keystore:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Generate PKCS12 Keystore
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+          K_ALIAS: ${{ secrets.KEY_ALIAS }}
+          K_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          mkdir -p out
+          keytool -genkeypair -v \
+            -keystore out/bf_release.keystore \
+            -storetype PKCS12 \
+            -alias "$K_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KS_PASS" \
+            -keypass "$K_PASS" \
+            -dname "CN=BF RML6, OU=Engineering, O=Personal, L=India, S=WB, C=IN"
+          base64 -w 0 out/bf_release.keystore > out/key_b64.txt
+
+      - name: Upload Keystore Backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-keystore-backup
+          path: out/
+          retention-days: 1
