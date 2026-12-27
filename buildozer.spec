@@ -1,7 +1,8 @@
 [app]
 title = Blast Furnace control
 icon.filename = %(source.dir)s/icon.png
-presplash.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #0F172A
 package.name = bfrml6suite
 package.domain = org.rml6
 source.dir = .
