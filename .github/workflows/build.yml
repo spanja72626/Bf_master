@@ -28,9 +28,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-kivy24-v6-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-kivy24-rel-v1-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-kivy24-v6-
+            buildozer-kivy24-rel-v1-
 
       - name: Install Android & Buildozer system packages
         run: |
@@ -41,7 +41,7 @@ jobs:
           pip install --upgrade pip setuptools wheel "cython>=3.0,<3.4"
           pip install --upgrade git+https://github.com/kivy/buildozer.git
 
-      - name: Prepare Android SDK (bypass 38.0.0-rc2 bug)
+      - name: Prepare Android SDK & Auto Version Code
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
@@ -64,18 +64,30 @@ jobs:
           sudo chmod +x "$ANDROID_HOME/tools/bin/sdkmanager"
 
           python - << 'EOF'
-          import os
+          import os, re
           sdk = os.environ["ANDROID_HOME"]
+          num_ver = 100 + int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
           with open("buildozer.spec", "r", encoding="utf-8") as f:
               txt = f.read()
-          patch = f"\nandroid.sdk_path = {sdk}\nandroid.skip_update = True\n\n[buildozer]"
+          txt = re.sub(r"(?m)^\s*android\.numeric_version\s*=.*$", "", txt)
+          patch = (
+              f"\nandroid.sdk_path = {sdk}"
+              f"\nandroid.skip_update = True"
+              f"\nandroid.numeric_version = {num_ver}"
+              f"\n\n[buildozer]"
+          )
           with open("buildozer.spec", "w", encoding="utf-8") as f:
               f.write(txt.replace("[buildozer]", patch, 1))
+          print(f"Configured android.numeric_version = {num_ver}")
           EOF
 
       - name: Verify Python syntax before Android build
         run: |
           python -m py_compile engine.py main.py
+
+      - name: Decode Release Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/bf_release.keystore"
 
       - name: Create x86_64 .so cleanup helper
         run: |
@@ -158,7 +170,12 @@ jobs:
           sys.exit(2)
           PYEOF
 
-      - name: Compile Debug APK
+      - name: Compile & Sign Release APK
+        env:
+          P4A_RELEASE_KEYSTORE: ${{ runner.temp }}/bf_release.keystore
+          P4A_RELEASE_KEYSTORE_PASSWD: ${{ secrets.KEYSTORE_PASS }}
+          P4A_RELEASE_KEYALIAS: ${{ secrets.KEY_ALIAS }}
+          P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.KEY_PASS }}
         run: |
           unset ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
           echo "charset-normalizer==3.3.2" > /tmp/p4a-constraints.txt
@@ -167,14 +184,14 @@ jobs:
           set +e
 
           python /tmp/fix_x86_so.py
-          buildozer -v android debug 2>&1 | tee buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
+          buildozer -v android release 2>&1 | tee buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
           STATUS=${PIPESTATUS[0]}
 
           if [ $STATUS -eq 0 ]; then
             python /tmp/fix_x86_so.py
             if [ $? -eq 2 ]; then
-              echo "=== Repacking APK without x86_64 .so files ==="
-              buildozer -v android debug 2>&1 | tee -a buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
+              echo "=== Repacking Release APK without x86_64 .so files ==="
+              buildozer -v android release 2>&1 | tee -a buildozer.log | sed -u -E 's/\x1b\[[0-9;]*m//g' | grep --line-buffered -E '^(\[INFO\]|\[WARNING\]|\[ERROR\]|# |ERROR:|error:|Exception|Traceback|BUILD SUCCESSFUL|BUILD FAILED)'
               STATUS=${PIPESTATUS[0]}
             fi
           fi
@@ -183,6 +200,21 @@ jobs:
             echo "=== BUILDOZER FAILED (exit $STATUS) - REAL ERROR ABOVE ENV DUMP ==="
             python -c 'import re; a=re.compile(r"\x1b\[[0-9;]*m"); ls=[a.sub("", l.rstrip("\n")) for l in open("buildozer.log", errors="replace")]; cut=next((i+1 for i in range(len(ls)-1,-1,-1) if "# Command failed:" in ls[i]), len(ls)); print("\n".join(ls[max(0,cut-120):cut]))'
             exit $STATUS
+          fi
+
+          # Fallback signing if Gradle produced an unsigned release APK
+          UNSIGNED=$(ls bin/*unsigned*.apk 2>/dev/null | head -n 1)
+          if [ -n "$UNSIGNED" ]; then
+            BT="/usr/local/lib/android/sdk/build-tools/34.0.0"
+            SIGNED="${UNSIGNED/-unsigned/}"
+            "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/bf_release.keystore" \
+              --ks-key-alias "$P4A_RELEASE_KEYALIAS" \
+              --ks-pass "env:P4A_RELEASE_KEYSTORE_PASSWD" \
+              --key-pass "env:P4A_RELEASE_KEYALIAS_PASSWD" \
+              --out "$SIGNED" "$RUNNER_TEMP/aligned.apk"
+            rm -f "$UNSIGNED"
           fi
 
       - name: Upload Build Log on Failure
