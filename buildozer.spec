@@ -1,5 +1,7 @@
 [app]
-title = BF RML6 Master Suite
+title = Blast Furnace control
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/icon.png
 package.name = bfrml6suite
 package.domain = org.rml6
 source.dir = .
