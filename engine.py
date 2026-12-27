@@ -158,7 +158,7 @@ DEFAULT_DATA = {
         "charge_no": "A/22",
         "total_metallic_kg": 26000.0,
         "charge_rate_hr": 7.0,
-        "pci_inj_kg_hr": 16599.8,
+        "pci_rate_kg_thm": 155.0,
         "coke_mode": "By kg",
         "total_met_coke_kg": 5950.0,
     },
@@ -640,7 +640,7 @@ def compute_burden(cfg):
 
     pi_val = safe_float(p.get("pi_val", 3.141593), 3.141593)
     ch_hr = safe_float(m.get("charge_rate_hr", 7.0), 0.0)
-    pci_inj_kg_hr = safe_float(m.get("pci_inj_kg_hr", 0.0), 0.0)
+    pci_rate_in = max(0.0, safe_float(m.get("pci_rate_kg_thm", 155.0), 0.0))
     tot_met_input = safe_float(m.get("total_metallic_kg", 26000.0), 0.0)
     tot_ck_input = safe_float(m.get("total_met_coke_kg", 5950.0), 0.0)
     coke_mode = m.get("coke_mode", "By kg")
@@ -684,7 +684,19 @@ def compute_burden(cfg):
     mats_by_id = {}
     metallic_fe_kg = 0.0
 
-    for item in cfg["materials"]:
+    ordered_mats = (
+        [it for it in cfg["materials"] if it["group"] != "PCI"]
+        + [it for it in cfg["materials"] if it["group"] == "PCI"]
+    )
+    fe_y = safe_float(p.get("fe_yield_pct", 98.48)) / 100.0
+    mn_r = safe_float(p.get("mn_rec_pct", 78.0)) / 100.0
+    p_r = safe_float(p.get("p_rec_pct", 92.5)) / 100.0
+    si_t_pre = safe_float(hm_t.get("si_pct", 0.60))
+    s_t_pre = safe_float(hm_t.get("s_pct", 0.034))
+    c_t_pre = safe_float(hm_t.get("c_pct", 4.50))
+    hm_denom_pre = 1.0 - (si_t_pre + s_t_pre + c_t_pre) / 100.0
+
+    for item in ordered_mats:
         mid, grp, cat = item["id"], item["group"], item["cat"]
         mats_by_id[mid] = item
 
@@ -700,7 +712,17 @@ def compute_burden(cfg):
             else:
                 wet = safe_float(item.get("wet_kg", 0.0))
         elif grp == "PCI":
-            wet = (pci_inj_kg_hr / ch_hr) if ch_hr > 0.0 else 0.0
+            m0 = tot["fe"] * fe_y + tot["mn"] * mn_r + tot["p"] * p_r
+            k_pci = (
+                (safe_float(item.get("fe", 0.0)) / 100.0) * fe_y
+                + (safe_float(item.get("mn", 0.0)) / 100.0) * mn_r
+                + (safe_float(item.get("p", 0.0)) / 100.0) * p_r
+            )
+            eff_denom = hm_denom_pre - (pci_rate_in * k_pci / 1000.0)
+            hm_ton_est = (m0 / eff_denom) / 1000.0 if eff_denom > 1e-6 else 0.0
+            dry_pci_chg = pci_rate_in * hm_ton_est
+            dry_frac = max(1e-6, 1.0 - safe_float(item.get("moist", 0.0)) / 100.0)
+            wet = dry_pci_chg / dry_frac
         else:
             wet = safe_float(item.get("wet_kg", 0.0))
 
@@ -870,6 +892,7 @@ def compute_burden(cfg):
     pci_m = mats_by_id["pci_1"]
     pm_pci = per_mat["pci_1"]
     n_tuy = safe_float(p.get("num_tuyeres", 18.0), 0.0)
+    pci_inj_kg_hr = pm_pci["wet"] * ch_hr
     pci_dry_kg_hr = pci_inj_kg_hr * (1.0 - safe_float(pci_m["moist"]) / 100.0)
     pci_moist_kg_hr = pci_inj_kg_hr * (safe_float(pci_m["moist"]) / 100.0)
     pci_c_kg_hr = pci_dry_kg_hr * (safe_float(pci_m["fc"]) / 100.0)
@@ -3384,14 +3407,24 @@ def apply_what_if_to_cfg(cfg, deltas):
       - coke_kg_delta    : Total Met Coke batch shift (kg/charge, proportional across grades)
     """
     sim_cfg = copy.deepcopy(cfg)
-    d_pci = safe_float(deltas.get("pci_kg_hr_delta", 0.0))
+    d_pci_rate = safe_float(deltas.get("pci_rate_delta", 0.0))
+    d_pci_hr = safe_float(deltas.get("pci_kg_hr_delta", 0.0))
     d_hbt = safe_float(deltas.get("hbt_c_delta", 0.0))
     d_o2 = safe_float(deltas.get("o2_flow_delta", 0.0))
     d_stm = safe_float(deltas.get("steam_tph_delta", 0.0))
     d_sin = safe_float(deltas.get("sinter_pct_delta", 0.0))
     d_ck = safe_float(deltas.get("coke_kg_delta", 0.0))
 
-    sim_cfg["meta"]["pci_inj_kg_hr"] = max(0.0, safe_float(sim_cfg["meta"].get("pci_inj_kg_hr", 0.0)) + d_pci)
+    base_pci_rate = safe_float(sim_cfg["meta"].get("pci_rate_kg_thm", 155.0))
+    if abs(d_pci_rate) > 1e-6:
+        sim_cfg["meta"]["pci_rate_kg_thm"] = max(0.0, base_pci_rate + d_pci_rate)
+    elif abs(d_pci_hr) > 1e-6:
+        base_b = compute_burden(cfg)
+        hm_hr = base_b.get("hm_hr", 0.0)
+        pci_m = base_b["mats_by_id"].get("pci_1", {})
+        dry_f = 1.0 - safe_float(pci_m.get("moist", 1.0)) / 100.0
+        d_rate = (d_pci_hr * dry_f / hm_hr) if hm_hr > 1e-6 else 0.0
+        sim_cfg["meta"]["pci_rate_kg_thm"] = max(0.0, base_pci_rate + d_rate)
     sim_cfg["blast"]["hbt_c"] = max(400.0, min(1350.0, safe_float(sim_cfg["blast"].get("hbt_c", 1050.0)) + d_hbt))
     sim_cfg["blast"]["o2_flow_nm3hr"] = max(0.0, safe_float(sim_cfg["blast"].get("o2_flow_nm3hr", 0.0)) + d_o2)
     sim_cfg["blast"]["steam_tph"] = max(0.0, safe_float(sim_cfg["blast"].get("steam_tph", 0.0)) + d_stm)
