@@ -35,33 +35,7 @@ import sys
 for _p in (os.path.dirname(os.path.abspath(__file__)), "/storage/emulated/0/Download"):
     if _p and _p not in sys.path:
         sys.path.insert(0, _p)
-import tempfile
-_mpl_dir = os.path.join(os.environ.get("ANDROID_PRIVATE", tempfile.gettempdir()), "mplconfig")
-os.makedirs(_mpl_dir, exist_ok=True)
-os.environ.setdefault("MPLCONFIGDIR", _mpl_dir)
-
-def _show_crash_screen(err_txt):
-    from kivy.app import App
-    from kivy.uix.scrollview import ScrollView
-    from kivy.uix.label import Label
-
-    class _CrashApp(App):
-        def build(self):
-            sv = ScrollView()
-            lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top")
-            lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - 24, None)))
-            lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + 24))
-            sv.add_widget(lbl)
-            return sv
-
-    _CrashApp().run()
-
-try:
-    import engine as eng
-except Exception:
-    import traceback
-    _show_crash_screen(traceback.format_exc())
-    raise SystemExit(1)
+import engine as eng
 
 
 # Keep Android soft keyboard from hiding focused TextInput fields
@@ -958,7 +932,7 @@ class BFMasterKivyApp(App):
         cfg["meta"]["plant_name"] = self.meta_vars["plant_name"].get().strip() or eng.DEFAULT_DATA["meta"]["plant_name"]
         cfg["meta"]["charge_no"] = self.meta_vars["charge_no"].get().strip()
         cfg["meta"]["coke_mode"] = self.meta_vars["coke_mode"].get()
-        for k in ("total_metallic_kg", "charge_rate_hr", "pci_inj_kg_hr", "total_met_coke_kg"):
+        for k in ("total_metallic_kg", "charge_rate_hr", "pci_rate_kg_thm", "total_met_coke_kg"):
             cfg["meta"][k] = eng.safe_float(self.meta_vars[k].get(), eng.DEFAULT_DATA["meta"][k])
 
         for k in cfg["hm_targets"]:
@@ -1179,8 +1153,8 @@ class BFMasterKivyApp(App):
         self.tab1_scroll, parent = make_scroll_container()
         wrap.add_widget(self.tab1_scroll)
 
-        # 1. Charge Setup, PCI (kg/hr) & Hot Metal Targets
-        c_setup = Card("1. CHARGE SETUP, PCI (kg/hr) & HM TARGETS")
+        # 1. Charge Setup, PCI (kg/tHM) & Hot Metal Targets
+        c_setup = Card("1. CHARGE SETUP, PCI (kg/tHM) & HM TARGETS")
         self.jump_targets["setup"] = c_setup
         parent.add_widget(c_setup)
 
@@ -1188,7 +1162,7 @@ class BFMasterKivyApp(App):
             ("Charge No.",    self.meta_vars["charge_no"],         "charge_no"),
             ("Metallic (kg)", self.meta_vars["total_metallic_kg"], "total_metallic_kg"),
             ("Rate (ch/hr)",  self.meta_vars["charge_rate_hr"],    "charge_rate_hr"),
-            ("PCI (kg/hr)",   self.meta_vars["pci_inj_kg_hr"],     "pci_inj_kg_hr"),
+            ("PCI (kg/tHM)",  self.meta_vars["pci_rate_kg_thm"],   "pci_rate_kg_thm"),
             ("Target Si%",    self.hm_vars["si_pct"],              "si_pct"),
             ("Target [S]%",   self.hm_vars["s_pct"],               "s_pct"),
             ("Target C%",     self.hm_vars["c_pct"],               "c_pct"),
@@ -1207,7 +1181,7 @@ class BFMasterKivyApp(App):
         )
         pci_bar.add_widget(
             WrapLabel(
-                text="PCI / chrg (W | D):",
+                text="PCI (W kg/h | /ch):",
                 fg_hex=eng.C_NAVY,
                 font_sp=11,
                 bold=True,
@@ -1419,7 +1393,7 @@ class BFMasterKivyApp(App):
             padding=(dp(6), dp(2)),
         )
         pci_row.add_widget(
-            WrapLabel("PCI (from kg/hr)", fg_hex=eng.C_NAVY, font_sp=11, bold=True, size_hint_x=0.45, min_h=24)
+            WrapLabel("PCI (from kg/tHM)", fg_hex=eng.C_NAVY, font_sp=11, bold=True, size_hint_x=0.45, min_h=24)
         )
         self.pci_auto_lbl = WrapLabel(
             "--", fg_hex=eng.C_NAVY, font_sp=11, bold=True, halign="right", size_hint_x=0.55, min_h=24
@@ -1670,7 +1644,7 @@ class BFMasterKivyApp(App):
         p = cfg["params"]
         pc = r["pci"]
 
-        self.pci_ch_badge.text = f"{pc['wet_kg_ch']:,.1f}w | {pc['dry_kg_ch']:,.1f}d kg"
+        self.pci_ch_badge.text = f"{pc['wet_kg_hr']:,.0f} kg/h | {pc['wet_kg_ch']:,.0f} kg/ch"
         self.pci_auto_lbl.text = f"{pc['wet_kg_ch']:,.1f}w | {pc['dry_kg_ch']:,.1f}d kg/ch"
 
         ok_mix = abs(r["mix_sum"] - 100.0) < 0.05
@@ -2290,7 +2264,7 @@ class BFMasterKivyApp(App):
             pm = r["per_mat"].get(self._rm_other_selected_id)
             if pm:
                 src_note = (
-                    " (from Tab 1 PCI kg/hr)"
+                    " (from Tab 1 PCI kg/tHM)"
                     if self._rm_other_selected_id == "pci_1"
                     else (
                         " (from Tab 1 Mix %)"
@@ -4095,7 +4069,7 @@ class BFMasterKivyApp(App):
         parent.add_widget(c_sl)
 
         slider_specs = [
-            ("pci_kg_hr_delta",  "PCI Injection (kg/hr)", -4000.0, 4000.0, 100.0, "{:+.0f} kg/h"),
+            ("pci_rate_delta",   "PCI Rate (kg/tHM)",     -50.0,   50.0,   2.0,   "{:+.0f} kg/t"),
             ("hbt_c_delta",      "Hot Blast Temp (C)",    -100.0,  100.0,  5.0,   "{:+.0f} C"),
             ("o2_flow_delta",    "O2 Flow (Nm3/hr)",      -3000.0, 3000.0, 100.0, "{:+.0f} Nm3/h"),
             ("steam_tph_delta",  "Steam Inject (t/hr)",   -2.0,    2.0,    0.1,   "{:+.1f} t/h"),
@@ -4716,22 +4690,4 @@ class BFMasterKivyApp(App):
 
 
 if __name__ == "__main__":
-    try:
-        BFMasterKivyApp().run()
-    except Exception:
-        import traceback
-        err_txt = traceback.format_exc()
-        from kivy.app import App
-        from kivy.uix.scrollview import ScrollView
-        from kivy.uix.label import Label
-
-        class _CrashApp(App):
-            def build(self):
-                sv = ScrollView()
-                lbl = Label(text=err_txt, size_hint_y=None, halign="left", valign="top")
-                lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - 20, None)))
-                lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + 20))
-                sv.add_widget(lbl)
-                return sv
-
-        _CrashApp().run()
+    BFMasterKivyApp().run()
