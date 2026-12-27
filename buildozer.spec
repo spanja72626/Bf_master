@@ -21,6 +21,7 @@ android.ndk = 28c
 android.archs = arm64-v8a
 android.accept_sdk_license = True
 android.allow_backup = True
+android.release_artifact = apk
 
 [buildozer]
 log_level = 2
