@@ -1,6 +1,6 @@
 # main.py — Part 1 of 7 (Kivy Shell, Styled Widgets, Reactive State, Header & KPI Strip)
 """
-Blast Furnace RML#6 - Unified Master Engineering Suite v3.0 (Kivy / Android APK)
+Blast Furnace - Unified Master Engineering Suite v3.0 (Kivy / Android APK)
 Requires engine.py in the same directory.
 """
 import copy
@@ -17,6 +17,7 @@ from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
 from kivy.graphics import Color, Line, Rectangle
 from kivy.metrics import dp, sp
+from kivy.resources import resource_find
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
@@ -32,10 +33,9 @@ from kivy.uix.textinput import TextInput
 from kivy.utils import get_color_from_hex, platform
 
 import sys
-for _p in (os.path.dirname(os.path.abspath(__file__)), "/storage/emulated/0/Download"):
-    if _p and _p not in sys.path:
-        sys.path.insert(0, _p)
+sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/storage/emulated/0/Bf app", "/storage/emulated/0/Download"]
 import engine as eng
+
 
 
 # Keep Android soft keyboard from hiding focused TextInput fields
@@ -49,11 +49,45 @@ def rgba(hex_color, alpha=1.0):
     return (c[0], c[1], c[2], alpha)
 
 
+_MONO_FONT_RESOLVED = False
+_MONO_FONT_NAME = None
+
+
+def _resolve_mono_font():
+    """Safely resolve a monospace font on Android/Desktop; falls back cleanly to Roboto."""
+    global _MONO_FONT_RESOLVED, _MONO_FONT_NAME
+    if _MONO_FONT_RESOLVED:
+        return _MONO_FONT_NAME
+    _MONO_FONT_RESOLVED = True
+    script_dir = os.path.dirname(os.path.realpath(__file__))
+    candidates = [
+        os.path.join(script_dir, "assets", "RobotoMono-Regular.ttf"),
+        os.path.join(script_dir, "RobotoMono-Regular.ttf"),
+        "/system/fonts/DroidSansMono.ttf",
+        "/system/fonts/RobotoMono-Regular.ttf",
+        "/system/fonts/CutiveMono.ttf",
+    ]
+    for cand in candidates:
+        if os.path.exists(cand):
+            _MONO_FONT_NAME = cand
+            return _MONO_FONT_NAME
+    for name in ("RobotoMono-Regular.ttf", "RobotoMono-Regular", "DroidSansMono.ttf"):
+        try:
+            found = resource_find(name)
+            if found and os.path.exists(found):
+                _MONO_FONT_NAME = found
+                return _MONO_FONT_NAME
+        except Exception:
+            pass
+    _MONO_FONT_NAME = None
+    return None
+
+
 # ==============================================================================
 # REACTIVE VARIABLE LAYER (KIVY EQUIVALENT OF TKINTER STRINGVAR / BOOLEANVAR)
 # ==============================================================================
 class ReactiveVar:
-    """Lightweight observable value binding Kivy widgets across all 6 tabs."""
+    """Lightweight observable value binding Kivy widgets across all 8 tabs."""
 
     def __init__(self, initial="", is_bool=False, on_change=None):
         self.is_bool = bool(is_bool)
@@ -244,7 +278,9 @@ class WrapLabel(Label):
             **kwargs,
         )
         if monospace:
-            self.font_name = "RobotoMono-Regular"
+            mono_font = _resolve_mono_font()
+            if mono_font:
+                self.font_name = mono_font
         self._min_h = dp(min_h)
         self._pad_y = dp(pad_y)
         self._bg_col = None
@@ -367,8 +403,12 @@ class StyledInput(TextInput):
         halign="right",
         font_sp=12,
         readonly=False,
+        numeric=False,
         **kwargs,
     ):
+        if numeric and not multiline and not readonly:
+            kwargs.setdefault("input_type", "number")
+            kwargs.setdefault("input_filter", "float")
         super().__init__(
             multiline=multiline,
             write_tab=False,
@@ -416,6 +456,13 @@ class StyledSpinner(Spinner):
             height=dp(height_dp),
             **kwargs,
         )
+        if self._dropdown is not None:
+            self._dropdown.max_height = dp(300)
+            self._dropdown.bar_width = dp(8)
+            self._dropdown.scroll_type = ["bars", "content"]
+            self._dropdown.scroll_timeout = 250
+            self._dropdown.scroll_distance = dp(8)
+            self._dropdown.do_scroll_x = False
         with self.canvas.after:
             Color(*rgba("#94A3B8"))
             self._bd = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
@@ -559,10 +606,35 @@ def scroll_to_widget(scroll_view, target_widget):
 # MAIN KIVY APPLICATION SHELL
 # ==============================================================================
 class BFMasterKivyApp(App):
-    """Unified Blast Furnace RML#6 Master Engineering Suite (Kivy Android APK)."""
+    """Unified Blast Furnace Master Engineering Suite (Kivy Android APK)."""
 
     def build(self):
-        self.title = f"BF RML#6 Master Suite v{eng.APP_VERSION}"
+        try:
+            return self._build_ui()
+        except Exception:
+            import traceback
+            tb = traceback.format_exc()
+            try:
+                log_dir = os.path.dirname(os.path.realpath(__file__))
+                with open(os.path.join(log_dir, "bf_crash_log.txt"), "w", encoding="utf-8") as fh:
+                    fh.write(f"engine: {getattr(eng, '__file__', 'unknown')}\n\n{tb}")
+            except Exception:
+                pass
+            err_root = BgBox(orientation="vertical", bg_hex="#FFFFFF", padding=dp(10), spacing=dp(8))
+            err_root.add_widget(WrapLabel(
+                "STARTUP ERROR (Check engine.py / main.py sync)",
+                fg_hex="#FFFFFF", bg_hex=eng.C_RED, font_sp=13, bold=True, pad_x=8, pad_y=6, min_h=34,
+            ))
+            sv = ScrollView(do_scroll_x=False, do_scroll_y=True)
+            sv.add_widget(WrapLabel(
+                f"engine loaded from:\n{getattr(eng, '__file__', 'unknown')}\n\n{tb}",
+                fg_hex="#1A202C", bg_hex="#FEF2F2", font_sp=10.5, pad_x=6, pad_y=6, min_h=80,
+            ))
+            err_root.add_widget(sv)
+            return err_root
+
+    def _build_ui(self):
+        self.title = f"BF Master Suite v{eng.APP_VERSION}"
         self._request_android_permissions()
         eng.set_android_data_dir(self.user_data_dir)
 
@@ -574,6 +646,8 @@ class BFMasterKivyApp(App):
         self._updating = True
         self._recalc_ev = None
         self._status_ev = None
+        self._busy_running = False
+        self._last_exported_pdf = None
 
         # Cached calculation snapshots
         self._last_cfg = None
@@ -596,6 +670,7 @@ class BFMasterKivyApp(App):
         self.assay_vars = {}
         self.blt_vars = {}
         self.param_vars = {}
+        self.solver_vars = {}
         self.mat_vars = {}
         self.mat_name_vars = {}
 
@@ -629,18 +704,20 @@ class BFMasterKivyApp(App):
 
         self.sm = ScreenManager(transition=NoTransition())
         self.screens = {}
-        for tab_id in ("burden", "rm3x", "ops52", "blt", "charts", "params"):
+        for tab_id in ("burden", "rm3x", "ops52", "blt", "charts", "solve", "units", "params"):
             scr = Screen(name=tab_id)
             self.sm.add_widget(scr)
             self.screens[tab_id] = scr
         root.add_widget(self.sm)
 
-        # Build Tabs 1-6 (implemented in Parts 2-7)
+        # Build Tabs 1-8
         self._build_tab1(self.screens["burden"])
         self._build_tab2(self.screens["rm3x"])
         self._build_tab3(self.screens["ops52"])
         self._build_tab4(self.screens["blt"])
         self._build_tab5(self.screens["charts"])
+        self._build_tab8_solvers(self.screens["solve"])
+        self._build_tab7_units(self.screens["units"])
         self._build_tab6(self.screens["params"])
 
         self._switch_tab("burden")
@@ -707,6 +784,80 @@ class BFMasterKivyApp(App):
         box.add_widget(row)
         pop.open()
 
+    def show_pdf_export_popup(self, title, message, pdf_path):
+        """Export confirmation popup with 1-tap Android Share button."""
+        self._last_exported_pdf = pdf_path
+        box = BgBox(orientation="vertical", bg_hex=eng.C_CARD, padding=dp(10), spacing=dp(8))
+        sv = ScrollView(do_scroll_x=False, do_scroll_y=True)
+        lbl = WrapLabel(text=str(message), fg_hex=eng.C_TEXT, font_sp=12, pad_x=4, pad_y=4)
+        sv.add_widget(lbl)
+        box.add_widget(sv)
+        pop = Popup(
+            title=str(title),
+            content=box,
+            size_hint=(0.92, None),
+            height=dp(265),
+            title_color=rgba("#FFFFFF"),
+            separator_color=rgba(eng.C_PURPLE),
+        )
+        row = GridLayout(cols=2, size_hint_y=None, height=dp(38), spacing=dp(8))
+
+        def _do_share():
+            pop.dismiss()
+            self._share_pdf_path(pdf_path)
+
+        row.add_widget(FlatButton(text="SHARE PDF", bg_hex=eng.C_GREEN, height_dp=38, on_press_cb=_do_share))
+        row.add_widget(FlatButton(text="OK", bg_hex=eng.C_BLUE, height_dp=38, on_press_cb=pop.dismiss))
+        box.add_widget(row)
+        pop.open()
+
+    def _share_pdf_path(self, pdf_path):
+        if not pdf_path or not os.path.exists(pdf_path):
+            self.show_error("No PDF Ready", "Export a Burden PDF or Master Shift PDF first.")
+            return
+        ok, msg = eng.share_file_android(pdf_path, mime_type="application/pdf", title="Share Blast Furnace PDF")
+        if ok:
+            self._set_status(msg, "#86EFAC", 3.0)
+        else:
+            self.show_info("PDF Share", msg)
+
+    def _run_busy(self, title, message, work_fn):
+        """Show a busy dialog & yield one frame before running heavy CPU/PDF work."""
+        if self._busy_running:
+            return
+        self._busy_running = True
+        self._set_status(message, "#FDE68A", 0.0)
+        box = BgBox(orientation="vertical", bg_hex=eng.C_CARD, padding=dp(12), spacing=dp(8))
+        box.add_widget(
+            WrapLabel(
+                str(message), fg_hex=eng.C_NAVY, font_sp=12, bold=True,
+                halign="center", pad_x=6, pad_y=8, min_h=48,
+            )
+        )
+        pop = Popup(
+            title=str(title),
+            content=box,
+            size_hint=(0.82, None),
+            height=dp(150),
+            auto_dismiss=False,
+            title_color=rgba("#FFFFFF"),
+            separator_color=rgba(eng.C_BLUE),
+        )
+        pop.open()
+
+        def _exec(_dt):
+            try:
+                work_fn()
+            finally:
+                try:
+                    pop.dismiss()
+                except Exception:
+                    pass
+                self._busy_running = False
+
+        Clock.schedule_once(_exec, 0.06)
+
+
     # ------------------------------------------------------------------
     # Persistent Top Header, 6-KPI Strip & 6-Tab Bar
     # ------------------------------------------------------------------
@@ -722,7 +873,7 @@ class BFMasterKivyApp(App):
 
         top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), spacing=dp(4))
         t_lbl = Label(
-            text=f"BF RML#6 MASTER SUITE v{eng.APP_VERSION}",
+            text=f"BF MASTER SUITE v{eng.APP_VERSION}",
             color=rgba("#FFFFFF"),
             font_size=sp(13),
             bold=True,
@@ -732,13 +883,25 @@ class BFMasterKivyApp(App):
         t_lbl.bind(size=lambda i, s: setattr(i, "text_size", s))
         top_row.add_widget(t_lbl)
 
+        top_row.add_widget(
+            FlatButton(
+                text="+ LOG",
+                bg_hex="#0F766E",
+                font_sp=10.0,
+                height_dp=26,
+                size_hint_x=None,
+                width=dp(58),
+                on_press_cb=self.on_log_shift_snapshot,
+            )
+        )
+
         self.hdr_health_btn = FlatButton(
             text="Health: --",
             bg_hex=eng.C_SLATE,
             font_sp=10.5,
             height_dp=26,
             size_hint_x=None,
-            width=dp(92),
+            width=dp(88),
             on_press_cb=self._jump_to_advisor,
         )
         top_row.add_widget(self.hdr_health_btn)
@@ -747,7 +910,7 @@ class BFMasterKivyApp(App):
         init_msg = (
             f"Auto-loaded saved defaults ({os.path.basename(self.config_path)})"
             if loaded
-            else "Loaded factory RML#6 A/22 + 581 m3 8-layer defaults"
+            else "Loaded factory 581 m3 8-layer defaults"
         )
         self.status_lbl = WrapLabel(
             text=init_msg, fg_hex="#CBD5E1", font_sp=10, pad_x=2, pad_y=1, min_h=18
@@ -791,19 +954,21 @@ class BFMasterKivyApp(App):
 
     def _build_tab_bar(self):
         bar = BgGrid(
-            cols=6,
+            cols=4,
             bg_hex="#DCE6F1",
             size_hint_y=None,
-            height=dp(36),
-            padding=(dp(2), dp(2)),
-            spacing=dp(2),
+            height=dp(64),
+            padding=(dp(3), dp(3)),
+            spacing=dp(3),
         )
         tabs = [
             ("burden", "Burden"),
             ("rm3x",   "RM 3x"),
             ("ops52",  "Ops 52"),
-            ("blt",    "BLT"),
+            ("blt",    "BLT Sim"),
             ("charts", "Charts"),
+            ("solve",  "Solvers"),
+            ("units",  "Units"),
             ("params", "Params"),
         ]
         for tid, label in tabs:
@@ -812,7 +977,7 @@ class BFMasterKivyApp(App):
                 bg_hex="#DCE6F1",
                 fg_hex=eng.C_NAVY,
                 font_sp=10.5,
-                height_dp=32,
+                height_dp=28,
                 on_press_cb=lambda k=tid: self._switch_tab(k),
             )
             bar.add_widget(btn)
@@ -828,6 +993,10 @@ class BFMasterKivyApp(App):
                 btn.set_style(bg_hex="#DCE6F1", fg_hex=eng.C_NAVY)
         if tab_id == "charts" and hasattr(self, "_on_enter_charts_tab"):
             self._on_enter_charts_tab()
+        elif tab_id == "solve" and hasattr(self, "_on_enter_solvers_tab"):
+            self._on_enter_solvers_tab()
+        elif tab_id == "units" and hasattr(self, "_on_enter_units_tab"):
+            self._on_enter_units_tab()
 
     def _set_kpi(self, key, value_str, state="neutral"):
         if key not in self.kpi_boxes:
@@ -864,14 +1033,14 @@ class BFMasterKivyApp(App):
     # ------------------------------------------------------------------
     # Shared Form Layout Helpers
     # ------------------------------------------------------------------
-    def _make_kv_grid(self, pairs, cols=4, halign="right"):
+    def _make_kv_grid(self, pairs, cols=4, halign="right", numeric=True):
         """Build a compact 2-pair-per-row (label, input) grid for portrait phones."""
         g = GridLayout(cols=cols, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
         g.bind(minimum_height=g.setter("height"))
         inputs = {}
         for lbl, var_obj, key in pairs:
             lb = WrapLabel(text=lbl, fg_hex=eng.C_TEXT, font_sp=11, bold=True, pad_x=2, pad_y=2, min_h=30)
-            ti = StyledInput(halign=halign, height_dp=30, font_sp=11.5)
+            ti = StyledInput(halign=halign, height_dp=30, font_sp=11.5, numeric=numeric)
             var_obj.bind_input(ti)
             g.add_widget(lb)
             g.add_widget(ti)
@@ -904,6 +1073,11 @@ class BFMasterKivyApp(App):
             self.blt_vars[k] = self._make_var(v, is_bool=(k == "sync_with_burden"))
         for k, v in self.data["params"].items():
             self.param_vars[k] = self._make_var(v, is_bool=(k == "cas_adj"))
+        for k, dv in (("blt_round_flat_pct", 4.4), ("blt_round_cycle_pct", 3.1)):
+            if k not in self.param_vars:
+                self.param_vars[k] = self._make_var(dv)
+        for k, v in self.data.get("solvers", eng.DEFAULT_DATA["solvers"]).items():
+            self.solver_vars[k] = self._make_var(v, trigger_recalc=False)
 
         mat_fields = (
             "sub_pct", "wet_kg", "moist", "ash", "fc", "fe", "cao", "mgo",
@@ -930,7 +1104,6 @@ class BFMasterKivyApp(App):
         """Assemble the complete Single-Source-of-Truth config dict from all ReactiveVars."""
         cfg = copy.deepcopy(eng.DEFAULT_DATA)
         cfg["meta"]["plant_name"] = self.meta_vars["plant_name"].get().strip() or eng.DEFAULT_DATA["meta"]["plant_name"]
-        cfg["meta"]["charge_no"] = self.meta_vars["charge_no"].get().strip()
         cfg["meta"]["coke_mode"] = self.meta_vars["coke_mode"].get()
         for k in ("total_metallic_kg", "charge_rate_hr", "pci_rate_kg_thm", "total_met_coke_kg"):
             cfg["meta"][k] = eng.safe_float(self.meta_vars[k].get(), eng.DEFAULT_DATA["meta"][k])
@@ -963,6 +1136,17 @@ class BFMasterKivyApp(App):
                 cfg["params"][k] = self.param_vars[k].get().strip() or "Density 1"
             else:
                 cfg["params"][k] = eng.safe_float(self.param_vars[k].get(), eng.DEFAULT_DATA["params"][k])
+
+        solver_str_keys = ("blt_tune_mode", "blt_sl_list", "tlock_mode", "stop_mode", "tuy_ring_spec", "avg_mode", "avg_log_text")
+        for k in cfg["solvers"]:
+            if k not in self.solver_vars:
+                continue
+            if k in solver_str_keys:
+                cfg["solvers"][k] = self.solver_vars[k].get()
+            elif k == "stop_step_charges":
+                cfg["solvers"][k] = int(round(eng.safe_float(self.solver_vars[k].get(), eng.DEFAULT_DATA["solvers"][k])))
+            else:
+                cfg["solvers"][k] = eng.safe_float(self.solver_vars[k].get(), eng.DEFAULT_DATA["solvers"][k])
 
         for item in cfg["materials"]:
             mid = item["id"]
@@ -1006,6 +1190,9 @@ class BFMasterKivyApp(App):
             for k, v in data["params"].items():
                 if k in self.param_vars:
                     self.param_vars[k].set(v, notify=False)
+            for k, v in data.get("solvers", {}).items():
+                if k in self.solver_vars:
+                    self.solver_vars[k].set(v, notify=False)
             for item in data["materials"]:
                 mid = item["id"]
                 if mid in self.mat_name_vars:
@@ -1090,6 +1277,8 @@ class BFMasterKivyApp(App):
             self._update_tab5_ui(cfg, burden_res, bf52_res, health, self._blt_data)
         if hasattr(self, "_update_tab6_ui"):
             self._update_tab6_ui(cfg)
+        if hasattr(self, "_update_units_live_bridge") and self.sm.current == "units":
+            self._update_units_live_bridge()
 
     def save_defaults(self):
         try:
@@ -1099,7 +1288,7 @@ class BFMasterKivyApp(App):
             self._set_status(f"Saved ALL defaults -> {os.path.basename(path)}", "#86EFAC", 3.5)
             self.show_info(
                 "Defaults Saved",
-                f"Saved all 6 tabs (Burden, RM 3x, Ops 52, ABP, BLT & Params) to:\n{path}\n\n"
+                f"Saved all 8 tabs (Burden, RM 3x, Ops 52, ABP, BLT, Solvers & Params) to:\n{path}\n\n"
                 "They will auto-load next time you open the app.",
             )
         except Exception as exc:
@@ -1121,7 +1310,7 @@ class BFMasterKivyApp(App):
             self.recalculate_all()
             if hasattr(self, "run_blt_simulation"):
                 self.run_blt_simulation(switch_to_charts=False, silent=True)
-            self._set_status("Reset all values to factory RML#6 A/22 defaults", "#FDE68A", 3.5)
+            self._set_status("Reset all values to factory defaults", "#FDE68A", 3.5)
 
         self.show_confirm(
             "Reset Factory Defaults",
@@ -1159,7 +1348,6 @@ class BFMasterKivyApp(App):
         parent.add_widget(c_setup)
 
         setup_pairs = [
-            ("Charge No.",    self.meta_vars["charge_no"],         "charge_no"),
             ("Metallic (kg)", self.meta_vars["total_metallic_kg"], "total_metallic_kg"),
             ("Rate (ch/hr)",  self.meta_vars["charge_rate_hr"],    "charge_rate_hr"),
             ("PCI (kg/tHM)",  self.meta_vars["pci_rate_kg_thm"],   "pci_rate_kg_thm"),
@@ -1168,8 +1356,7 @@ class BFMasterKivyApp(App):
             ("Target C%",     self.hm_vars["c_pct"],               "c_pct"),
             ("HM Temp (C)",   self.hm_vars["temp_c"],              "temp_c"),
         ]
-        g_setup, setup_inputs = self._make_kv_grid(setup_pairs, cols=4, halign="right")
-        setup_inputs["charge_no"].halign = "center"
+        g_setup, _ = self._make_kv_grid(setup_pairs, cols=4, halign="right")
         c_setup.body.add_widget(g_setup)
 
         pci_bar = BgBox(
@@ -1218,7 +1405,7 @@ class BFMasterKivyApp(App):
         for cat in ("Sinter", "Iron Ore", "Pellet", "Manganese", "DRI"):
             row = GridLayout(cols=3, size_hint_y=None, height=dp(32), spacing=dp(4))
             row.add_widget(WrapLabel(cat, fg_hex=eng.C_TEXT, font_sp=11.5, bold=True, min_h=30))
-            ti = StyledInput(halign="right", height_dp=30, font_sp=11.5)
+            ti = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
             self.mmix_vars[cat].bind_input(ti)
             row.add_widget(ti)
             wl = WrapLabel("0.0 kg", fg_hex=eng.C_NAVY, font_sp=11, halign="right", min_h=30)
@@ -1271,7 +1458,7 @@ class BFMasterKivyApp(App):
                 self.mat_name_lbls[mid].append(nl)
                 row.add_widget(nl)
 
-                ti = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.26)
+                ti = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.26, numeric=True)
                 self.mat_vars[mid]["sub_pct"].bind_input(ti)
                 row.add_widget(ti)
 
@@ -1331,7 +1518,7 @@ class BFMasterKivyApp(App):
         cm_row.add_widget(
             WrapLabel("Tot kg:", fg_hex=eng.C_NAVY, font_sp=11, bold=True, halign="right", size_hint_x=0.22, min_h=30)
         )
-        self.tot_coke_entry = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.28)
+        self.tot_coke_entry = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.28, numeric=True)
         self.meta_vars["total_met_coke_kg"].bind_input(self.tot_coke_entry)
         cm_row.add_widget(self.tot_coke_entry)
         c_ck.body.add_widget(cm_row)
@@ -1345,8 +1532,8 @@ class BFMasterKivyApp(App):
             row.add_widget(nl)
 
             slot = BoxLayout(size_hint_x=0.26, size_hint_y=None, height=dp(30))
-            ti_kg = StyledInput(halign="right", height_dp=30, font_sp=11.5)
-            ti_pct = StyledInput(halign="right", height_dp=30, font_sp=11.5)
+            ti_kg = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
+            ti_pct = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
             self.mat_vars[mid]["wet_kg"].bind_input(ti_kg)
             self.mat_vars[mid]["sub_pct"].bind_input(ti_pct)
             self.coke_entry_widgets[mid] = (slot, ti_kg, ti_pct)
@@ -1376,7 +1563,7 @@ class BFMasterKivyApp(App):
             self.mat_name_lbls[mid].append(nl)
             row.add_widget(nl)
 
-            ti = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.26)
+            ti = StyledInput(halign="right", height_dp=30, font_sp=11.5, size_hint_x=0.26, numeric=True)
             self.mat_vars[mid]["wet_kg"].bind_input(ti)
             row.add_widget(ti)
 
@@ -2053,7 +2240,7 @@ class BFMasterKivyApp(App):
                 WrapLabel(s_lbl, fg_hex=eng.C_INP_FG, font_sp=10.5, bold=True, size_hint_x=0.28, pad_x=2, min_h=28)
             )
             for item in items:
-                ti = StyledInput(halign="right", height_dp=30, font_sp=11, size_hint_x=0.24)
+                ti = StyledInput(halign="right", height_dp=30, font_sp=11, size_hint_x=0.24, numeric=True)
                 var_obj = self.mat_vars[item["id"]][s_key]
                 var_obj.bind_input(ti)
                 self._rm_active_bindings.append((var_obj, ti))
@@ -2071,7 +2258,7 @@ class BFMasterKivyApp(App):
                     WrapLabel(flbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.28, pad_x=2, min_h=28)
                 )
                 for item in items:
-                    ti = StyledInput(halign="right", height_dp=29, font_sp=11, size_hint_x=0.24)
+                    ti = StyledInput(halign="right", height_dp=29, font_sp=11, size_hint_x=0.24, numeric=True)
                     var_obj = self.mat_vars[item["id"]][fkey]
                     var_obj.bind_input(ti)
                     self._rm_active_bindings.append((var_obj, ti))
@@ -2160,7 +2347,7 @@ class BFMasterKivyApp(App):
                 g_ed.add_widget(
                     WrapLabel(flbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, pad_y=2, min_h=30)
                 )
-                ent = StyledInput(halign="right", height_dp=30, font_sp=11.5)
+                ent = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
                 g_ed.add_widget(ent)
                 ent_map[fkey] = ent
             c_ed.body.add_widget(g_ed)
@@ -2224,7 +2411,7 @@ class BFMasterKivyApp(App):
                     grid.add_widget(
                         WrapLabel(flbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, pad_y=2, min_h=30)
                     )
-                    ent = StyledInput(halign="right", height_dp=30, font_sp=11.5)
+                    ent = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
                     v_obj = self.mat_vars[mid][fkey]
                     v_obj.bind_input(ent)
                     self._rm_other_bindings.append((v_obj, ent))
@@ -2400,13 +2587,13 @@ class BFMasterKivyApp(App):
         lnk_row.add_widget(
             FlatButton(
                 "RIST CHART", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
-                on_press_cb=lambda: self._open_chart_from_tab3(8),
+                on_press_cb=lambda: self._open_chart_from_tab3(10),
             )
         )
         lnk_row.add_widget(
             FlatButton(
                 "ABP CHART", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=34,
-                on_press_cb=lambda: self._open_chart_from_tab3(9),
+                on_press_cb=lambda: self._open_chart_from_tab3(11),
             )
         )
         lnk_row.add_widget(
@@ -2440,7 +2627,7 @@ class BFMasterKivyApp(App):
             cell.add_widget(
                 WrapLabel(lbl, fg_hex=lcol, font_sp=10, bold=True, halign="center", pad_x=1, pad_y=1, min_h=18)
             )
-            ti = StyledInput(halign="center", height_dp=30, font_sp=11.5)
+            ti = StyledInput(halign="center", height_dp=30, font_sp=11.5, numeric=True)
             self.abp_vars[key].bind_input(ti)
             cell.add_widget(ti)
             pc_grid.add_widget(cell)
@@ -2469,7 +2656,7 @@ class BFMasterKivyApp(App):
                     size_hint_x=0.34, pad_x=1, pad_y=1, min_h=28,
                 )
             )
-            ti = StyledInput(halign="center", height_dp=29, font_sp=11.5, size_hint_x=0.66)
+            ti = StyledInput(halign="center", height_dp=29, font_sp=11.5, size_hint_x=0.66, numeric=True)
             self.abp_vars[f"m{i}"].bind_input(ti)
             cell.add_widget(ti)
             m_grid.add_widget(cell)
@@ -2748,12 +2935,12 @@ class BFMasterKivyApp(App):
         top_row.add_widget(
             FlatButton(
                 "RUN BLT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: self.run_blt_simulation(switch_to_charts=False),
+                on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False),
             )
         )
         top_row.add_widget(
             FlatButton(
-                "CHARTS 1-8", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
+                "CHARTS 1-10", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
                 on_press_cb=self._open_blt_charts_tab,
             )
         )
@@ -2945,7 +3132,7 @@ class BFMasterKivyApp(App):
             FlatButton(
                 "CALCULATE & VIEW BLT GRAPHS",
                 bg_hex=eng.C_GREEN, font_sp=11, height_dp=38, size_hint_x=0.68,
-                on_press_cb=lambda: self.run_blt_simulation(switch_to_charts=True),
+                on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=True),
             )
         )
         act_row.add_widget(
@@ -3085,7 +3272,7 @@ class BFMasterKivyApp(App):
         if hasattr(self, "_select_tab5_subtab"):
             self._select_tab5_subtab("charts")
         if hasattr(self, "show_chart"):
-            self.show_chart(0 if self.current_chart > 7 else self.current_chart)
+            self.show_chart(0 if self.current_chart >= eng.BLT_CHART_COUNT else self.current_chart)
 
     def _on_bunker_mode_change(self, trigger_recalc=True):
         is_custom = (self.blt_vars["bunker_order"].get().strip() == "Custom Layers")
@@ -3105,6 +3292,8 @@ class BFMasterKivyApp(App):
         return (
             round(eng.safe_float(p.get("working_vol_m3")), 2),
             round(eng.safe_float(p.get("throat_dia_m")), 3),
+            round(eng.safe_float(p.get("blt_round_flat_pct", 4.4)), 2),
+            round(eng.safe_float(p.get("blt_round_cycle_pct", 3.1)), 2),
             round(eng.safe_float(meta.get("charge_rate_hr")), 3),
             round(eng.safe_float(bl.get("cold_blast_nm3hr")), 0),
             round(eng.safe_float(bl.get("bfg_ratio")), 3),
@@ -3258,6 +3447,13 @@ class BFMasterKivyApp(App):
     # ------------------------------------------------------------------
     # BLT 3-Cycle Execution & Live Tab 4 UI Sync
     # ------------------------------------------------------------------
+    def _on_run_blt_pressed(self, switch_to_charts=False):
+        self._run_busy(
+            "BLT 3-Cycle Solver",
+            "Running 3-cycle trajectory & Ergun gas solver...",
+            lambda: self.run_blt_simulation(switch_to_charts=switch_to_charts, silent=False),
+        )
+
     def run_blt_simulation(self, switch_to_charts=False, silent=False):
         """Execute full 3-cycle BLT simulation directly from unified app state."""
         cfg = self._collect_state()
@@ -3721,7 +3917,7 @@ class BFMasterKivyApp(App):
 # --- Continued in Main 6/7 (indented methods inside BFMasterKivyApp) ---
 
     # ==========================================================================
-    # MAIN 6/7: TAB 5 UI - 12 CHARTS, HEALTH ADVISOR, WHAT-IF & SHIFT REPORT
+    # MAIN 6/7: TAB 5 UI - 15 CHARTS, HEALTH ADVISOR, WHAT-IF & SHIFT REPORT
     # ==========================================================================
     def _build_tab5(self, screen):
         wrap = BgBox(orientation="vertical", bg_hex=eng.C_BG)
@@ -3748,7 +3944,7 @@ class BFMasterKivyApp(App):
         self.chart_img = None
         self.lbl_chart_title = None
 
-        # Sub-Tab Bar (12 Charts | Advisor | What-If | Report)
+        # Sub-Tab Bar (15 Charts | Advisor | What-If | Report)
         sub_bar = BgGrid(
             cols=4,
             bg_hex="#DCE6F1",
@@ -3758,7 +3954,7 @@ class BFMasterKivyApp(App):
             spacing=dp(2),
         )
         for sid, title in (
-            ("charts",  "12 Charts"),
+            ("charts",  "15 Charts"),
             ("advisor", "Advisor"),
             ("whatif",  "What-If"),
             ("report",  "Report"),
@@ -3850,16 +4046,17 @@ class BFMasterKivyApp(App):
         )
         box.add_widget(nav1)
 
-        # Compact 3 x 4 selector grid (8 BLT Physics + 4 Bonus Process Charts)
+        # Compact 3 x 5 selector grid (10 BLT Physics + 5 Process & Trend Charts)
         nav2 = GridLayout(
-            cols=4, size_hint_y=None, height=dp(88), spacing=dp(2)
+            cols=5, size_hint_y=None, height=dp(88), spacing=dp(2)
         )
         self.chart_buttons = []
         for i, short_lbl in enumerate(eng.CHART_SHORT):
-            base_bg = "#DCE6F1" if i < 8 else "#EDE9FE"
-            base_fg = eng.C_NAVY if i < 8 else eng.C_PURPLE
+            is_blt = i < eng.BLT_CHART_COUNT
+            base_bg = "#DCE6F1" if is_blt else "#EDE9FE"
+            base_fg = eng.C_NAVY if is_blt else eng.C_PURPLE
             btn = FlatButton(
-                short_lbl, bg_hex=base_bg, fg_hex=base_fg, font_sp=10, height_dp=28,
+                short_lbl, bg_hex=base_bg, fg_hex=base_fg, font_sp=9.5, height_dp=28,
                 on_press_cb=lambda idx=i: self.show_chart(idx),
             )
             nav2.add_widget(btn)
@@ -3868,7 +4065,7 @@ class BFMasterKivyApp(App):
 
         box.add_widget(
             WrapLabel(
-                "Blue: BLT Physics (1-8)  |  Purple: Process & Economics (9-12)",
+                "Blue: BLT Physics (1-10)  |  Purple: Process & Shift Trend (11-15)",
                 fg_hex=eng.C_MUTED, font_sp=9.5, halign="center", pad_x=2, pad_y=1, min_h=16,
             )
         )
@@ -3882,24 +4079,30 @@ class BFMasterKivyApp(App):
         img_host.add_widget(self.chart_img)
         box.add_widget(img_host)
 
-        # Bottom Export & Live BLT Re-Run Bar
-        exp_bar = GridLayout(cols=3, size_hint_y=None, height=dp(36), spacing=dp(4))
+        # Bottom Export, Log & Live BLT Re-Run Bar
+        exp_bar = GridLayout(cols=4, size_hint_y=None, height=dp(36), spacing=dp(3))
         exp_bar.add_widget(
             FlatButton(
-                "SHIFT PDF (15p)", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36,
+                "SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=9.8, height_dp=36,
                 on_press_cb=self.on_export_master_pdf,
             )
         )
         exp_bar.add_widget(
             FlatButton(
-                "SAVE 12 PNGs", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=36,
-                on_press_cb=self.on_export_12_pngs,
+                "15 PNGs", bg_hex=eng.C_BLUE, font_sp=9.8, height_dp=36,
+                on_press_cb=self.on_export_all_pngs,
             )
         )
         exp_bar.add_widget(
             FlatButton(
-                "RE-RUN BLT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=36,
-                on_press_cb=lambda: self.run_blt_simulation(switch_to_charts=False),
+                "LOG SHIFT", bg_hex="#0F766E", font_sp=9.8, height_dp=36,
+                on_press_cb=self.on_log_shift_snapshot,
+            )
+        )
+        exp_bar.add_widget(
+            FlatButton(
+                "RE-RUN BLT", bg_hex=eng.C_GREEN, font_sp=9.8, height_dp=36,
+                on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False),
             )
         )
         box.add_widget(exp_bar)
@@ -3908,12 +4111,13 @@ class BFMasterKivyApp(App):
 
     def _style_chart_buttons(self, active_idx):
         for i, btn in enumerate(self.chart_buttons):
+            is_blt = i < eng.BLT_CHART_COUNT
             if i == active_idx:
-                btn.set_style(bg_hex=eng.C_BLUE if i < 8 else eng.C_PURPLE, fg_hex="#FFFFFF")
+                btn.set_style(bg_hex=eng.C_BLUE if is_blt else eng.C_PURPLE, fg_hex="#FFFFFF")
             else:
                 btn.set_style(
-                    bg_hex="#DCE6F1" if i < 8 else "#EDE9FE",
-                    fg_hex=eng.C_NAVY if i < 8 else eng.C_PURPLE,
+                    bg_hex="#DCE6F1" if is_blt else "#EDE9FE",
+                    fg_hex=eng.C_NAVY if is_blt else eng.C_PURPLE,
                 )
 
     def switch_chart(self, delta):
@@ -4293,8 +4497,8 @@ class BFMasterKivyApp(App):
         if self._rpt_meta_lbl is not None:
             lines_cnt = len(self._last_report.splitlines())
             self._rpt_meta_lbl.text = (
-                f"Charge: {self._last_cfg['meta'].get('charge_no', '-')} | "
-                f"Score: {self._last_health['score']}/100 | {lines_cnt} lines"
+                f"Health Score: {self._last_health['score']}/100 | "
+                f"Logged Shifts: {len(eng.load_shift_log())} | {lines_cnt} lines"
             )
 
     def _copy_shift_report(self):
@@ -4433,8 +4637,10 @@ class BFMasterKivyApp(App):
             ("Belly Dia (m)",     self.param_vars["belly_dia_m"],    "belly_dia_m"),
             ("No. of Tuyeres",    self.param_vars["num_tuyeres"],    "num_tuyeres"),
             ("Tuyere Dia (mm)",   self.param_vars["tuyere_dia_mm"],  "tuyere_dia_mm"),
-            ("Semi-Ch / Batch",   self.param_vars["semi_ch_batch"],  "semi_ch_batch"),
-            ("Pi Value",          self.param_vars["pi_val"],         "pi_val"),
+            ("Semi-Ch / Batch",   self.param_vars["semi_ch_batch"],       "semi_ch_batch"),
+            ("Pi Value",          self.param_vars["pi_val"],              "pi_val"),
+            ("Flat Round (%D)",   self.param_vars["blt_round_flat_pct"],  "blt_round_flat_pct"),
+            ("3-Cyc Round (%D)",  self.param_vars["blt_round_cycle_pct"], "blt_round_cycle_pct"),
         ], cols=4)
         c_geo.body.add_widget(g_geo)
 
@@ -4580,24 +4786,39 @@ class BFMasterKivyApp(App):
         ], cols=4)
         c_aw.body.add_widget(g_aw)
 
-        # 8. Export & Backup Center
-        c_exp = Card("8. SHIFT HANDOVER EXPORTS & BACKUP", header_bg=eng.C_NAVY)
+        # 8. Export, Share, Shift Trend Log & Backup/Restore Center
+        c_exp = Card("8. EXPORTS, SHARE, SHIFT LOG & JSON BACKUP", header_bg=eng.C_NAVY)
         parent.add_widget(c_exp)
 
-        exp_g = GridLayout(cols=2, size_hint_y=None, height=dp(76), spacing=dp(4))
+        exp_g = GridLayout(cols=2, size_hint_y=None, height=dp(156), spacing=dp(4))
         exp_g.add_widget(
             FlatButton("1-PAGE BURDEN PDF", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_burden_pdf)
         )
         exp_g.add_widget(
-            FlatButton("15-PAGE SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_master_pdf)
+            FlatButton("18-PAGE SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_master_pdf)
         )
         exp_g.add_widget(
-            FlatButton("SAVE ALL 12 PNGs", bg_hex="#0F766E", font_sp=10.5, height_dp=36, on_press_cb=self.on_export_12_pngs)
+            FlatButton("SAVE ALL 15 PNGs", bg_hex="#0F766E", font_sp=10.5, height_dp=36, on_press_cb=self.on_export_all_pngs)
         )
         exp_g.add_widget(
             FlatButton("EXPORT REPORT .TXT", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_report_txt)
         )
+        exp_g.add_widget(
+            FlatButton("SHARE LAST PDF", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=36, on_press_cb=self.on_share_last_pdf)
+        )
+        exp_g.add_widget(
+            FlatButton("LOG SHIFT SNAPSHOT", bg_hex="#0E7490", font_sp=10.5, height_dp=36, on_press_cb=self.on_log_shift_snapshot)
+        )
+        exp_g.add_widget(
+            FlatButton("BACKUP JSON", bg_hex="#1D4ED8", font_sp=10.5, height_dp=36, on_press_cb=self.on_backup_defaults_json)
+        )
+        exp_g.add_widget(
+            FlatButton("RESTORE JSON", bg_hex=eng.C_AMBER, font_sp=10.5, height_dp=36, on_press_cb=self.on_restore_defaults_json)
+        )
         c_exp.body.add_widget(exp_g)
+        c_exp.body.add_widget(
+            FlatButton("CLEAR SHIFT TREND LOG", bg_hex=eng.C_RED, font_sp=10.0, height_dp=32, on_press_cb=self.on_clear_shift_log)
+        )
 
     def _toggle_all_param_cards(self):
         self._param_all_expanded = not self._param_all_expanded
@@ -4615,68 +4836,83 @@ class BFMasterKivyApp(App):
             )
 
     # ------------------------------------------------------------------
-    # Unified File Export Handlers (PDF, 15-Page Shift PDF, 12 PNGs, TXT)
+    # Unified File Export, Share, Shift Snapshot Log & JSON Backup Handlers
     # ------------------------------------------------------------------
     def _ensure_fresh_snapshot(self):
         if self._last_cfg is None or self._last_burden is None or self._last_bf52 is None or self._last_health is None:
             self.recalculate_all()
 
     def on_export_burden_pdf(self):
-        self._ensure_fresh_snapshot()
-        try:
-            out_dir = eng.get_export_dir()
-            ch_tag = eng.safe_file_tag(self._last_cfg["meta"].get("charge_no", "Shift"), "Shift")
-            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
-            fpath = os.path.join(out_dir, f"BF_RML6_{ch_tag}_{ts}_Burden.pdf")
-            engine_used = eng.export_burden_pdf_1page(
-                self._last_cfg, self._last_burden, self._last_bf52, fpath
-            )
-            self._set_status(f"Exported 1-page PDF ({engine_used})", "#86EFAC", 3.5)
-            self.show_info("Burden PDF Exported", f"Engine: {engine_used}\nSaved to:\n{fpath}")
-        except Exception as exc:
-            self.show_error("Burden PDF Error", str(exc))
+        def _work():
+            self._ensure_fresh_snapshot()
+            try:
+                out_dir = eng.get_export_dir()
+                ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+                fpath = os.path.join(out_dir, f"BF_Master_{ts}_Burden.pdf")
+                engine_used = eng.export_burden_pdf_1page(
+                    self._last_cfg, self._last_burden, self._last_bf52, fpath
+                )
+                self._set_status(f"Exported 1-page PDF ({engine_used})", "#86EFAC", 3.5)
+                self.show_pdf_export_popup(
+                    "Burden PDF Exported",
+                    f"Engine: {engine_used}\nSaved to:\n{fpath}",
+                    fpath,
+                )
+            except Exception as exc:
+                self.show_error("Burden PDF Error", str(exc))
+
+        self._run_busy("Exporting Burden PDF", "Generating 1-page Burden Sheet PDF...", _work)
 
     def on_export_master_pdf(self):
-        self._ensure_fresh_snapshot()
-        if self._blt_data is None:
-            self.run_blt_simulation(switch_to_charts=False, silent=True)
-        try:
-            out_dir = eng.get_export_dir()
-            ch_tag = eng.safe_file_tag(self._last_cfg["meta"].get("charge_no", "Shift"), "Shift")
-            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
-            fpath = os.path.join(out_dir, f"BF_RML6_{ch_tag}_{ts}_MasterShift_15p.pdf")
-            pages = eng.export_master_shift_pdf(
-                self._last_cfg,
-                self._last_burden,
-                self._last_bf52,
-                self._last_health,
-                self._blt_data,
-                fpath,
-                base_blt=self._baseline_blt,
-                base_name=self._baseline_name,
-            )
-            self._set_status(f"Exported {pages}-page Master Shift PDF", "#86EFAC", 4.0)
-            self.show_info("Master Shift PDF Exported", f"Pages: {pages}\nSaved to:\n{fpath}")
-        except Exception as exc:
-            self.show_error("Master Shift PDF Error", str(exc))
+        def _work():
+            self._ensure_fresh_snapshot()
+            if self._blt_data is None:
+                self.run_blt_simulation(switch_to_charts=False, silent=True)
+            try:
+                out_dir = eng.get_export_dir()
+                ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+                fpath = os.path.join(out_dir, f"BF_Master_{ts}_MasterShift_18p.pdf")
+                pages = eng.export_master_shift_pdf(
+                    self._last_cfg,
+                    self._last_burden,
+                    self._last_bf52,
+                    self._last_health,
+                    self._blt_data,
+                    fpath,
+                    base_blt=self._baseline_blt,
+                    base_name=self._baseline_name,
+                )
+                self._set_status(f"Exported {pages}-page Master Shift PDF", "#86EFAC", 4.0)
+                self.show_pdf_export_popup(
+                    "Master Shift PDF Exported",
+                    f"Pages: {pages}\nSaved to:\n{fpath}",
+                    fpath,
+                )
+            except Exception as exc:
+                self.show_error("Master Shift PDF Error", str(exc))
 
-    def on_export_12_pngs(self):
-        self._ensure_fresh_snapshot()
-        if self._blt_data is None:
-            self.run_blt_simulation(switch_to_charts=False, silent=True)
-        try:
-            out_dir, cnt = eng.export_all_charts_png(
-                self._last_cfg,
-                self._last_burden,
-                self._last_bf52,
-                self._blt_data,
-                base_blt=self._baseline_blt,
-                base_name=self._baseline_name,
-            )
-            self._set_status(f"Saved {cnt} PNG charts", "#86EFAC", 3.5)
-            self.show_info("12 Charts Saved", f"Saved {cnt} high-res PNG charts to:\n{out_dir}")
-        except Exception as exc:
-            self.show_error("PNG Export Error", str(exc))
+        self._run_busy("Exporting Master Shift PDF", "Rendering 18-page Shift Handover PDF...", _work)
+
+    def on_export_all_pngs(self):
+        def _work():
+            self._ensure_fresh_snapshot()
+            if self._blt_data is None:
+                self.run_blt_simulation(switch_to_charts=False, silent=True)
+            try:
+                out_dir, cnt = eng.export_all_charts_png(
+                    self._last_cfg,
+                    self._last_burden,
+                    self._last_bf52,
+                    self._blt_data,
+                    base_blt=self._baseline_blt,
+                    base_name=self._baseline_name,
+                )
+                self._set_status(f"Saved {cnt} PNG charts", "#86EFAC", 3.5)
+                self.show_info(f"{cnt} Charts Saved", f"Saved {cnt} high-res PNG charts to:\n{out_dir}")
+            except Exception as exc:
+                self.show_error("PNG Export Error", str(exc))
+
+        self._run_busy("Saving Charts", "Exporting all 15 high-res PNG charts...", _work)
 
     def on_export_report_txt(self):
         self._ensure_fresh_snapshot()
@@ -4688,6 +4924,2051 @@ class BFMasterKivyApp(App):
         except Exception as exc:
             self.show_error("Text Export Error", str(exc))
 
+    def on_share_last_pdf(self):
+        self._share_pdf_path(self._last_exported_pdf)
+
+    def on_log_shift_snapshot(self):
+        self._ensure_fresh_snapshot()
+        try:
+            entry, cnt, cpath = eng.append_shift_snapshot(
+                self._last_cfg, self._last_burden, self._last_bf52, self._last_health
+            )
+            self._chart_dirty = True
+            if self.sm.current == "charts" and self._tab5_active == "charts" and self.current_chart == 14:
+                self._render_current_chart()
+            self._set_status(
+                f"Logged shift #{cnt} ({entry['label']}) | HM {entry['hm_day']:.0f} | B2 {entry['b2']:.3f}",
+                "#86EFAC",
+                3.5,
+            )
+            self.show_info(
+                f"Shift Snapshot #{cnt} Logged",
+                f"Timestamp : {entry['ts']}\n"
+                f"Daily HM  : {eng.fmt_num(entry['hm_day'], 0)} t/d\n"
+                f"Slag B2   : {eng.fmt_num(entry['b2'], 3)}\n"
+                f"Fuel / PCI: {eng.fmt_num(entry['fuel_rate'], 1)} / {eng.fmt_num(entry['pci_rate'], 1)} kg/t\n"
+                f"RAFT / DCI: {eng.fmt_num(entry['raft'], 0)} C / {eng.fmt_num(entry['dci'], 1)} C\n"
+                f"Health    : {entry['health_score']}/100\n\n"
+                f"View Chart 15 (Trend) or open CSV:\n{cpath}",
+            )
+        except Exception as exc:
+            self.show_error("Shift Log Error", str(exc))
+
+    def on_clear_shift_log(self):
+        def _do_clear():
+            eng.clear_shift_log()
+            self._chart_dirty = True
+            if self.sm.current == "charts" and self._tab5_active == "charts" and self.current_chart == 14:
+                self._render_current_chart()
+            self._set_status("Cleared all logged shift snapshots", "#FDE68A", 3.0)
+
+        self.show_confirm(
+            "Clear Shift Trend Log",
+            "Delete all saved shift trend snapshots (JSON & CSV)?",
+            _do_clear,
+        )
+
+    def on_backup_defaults_json(self):
+        try:
+            cfg = self._collect_state()
+            bpath = eng.export_defaults_backup(cfg)
+            self._set_status(f"Backed up JSON -> {os.path.basename(bpath)}", "#86EFAC", 3.5)
+            self.show_info(
+                "Backup Exported",
+                f"Saved full 8-tab defaults backup to external storage:\n{bpath}\n\n"
+                "This file survives APK uninstall/reinstall. Tap RESTORE JSON anytime to reload it.",
+            )
+        except Exception as exc:
+            self.show_error("Backup Error", str(exc))
+
+    def on_restore_defaults_json(self):
+        backups = eng.list_backup_json_files()
+        if not backups:
+            self.show_error(
+                "No Backup Found",
+                f"No .json backup file found in:\n{eng.get_export_dir()}\n\n"
+                "Tap BACKUP JSON first (or copy your defaults JSON into that Exports folder).",
+            )
+            return
+
+        if len(backups) == 1:
+            fname, fpath = backups[0]
+            def _do_restore():
+                self._apply_restored_backup(fpath)
+            self.show_confirm(
+                "Restore Backup JSON",
+                f"Restore all 8 tabs (including RM 3x, BLT, Solvers & Params) from:\n{fname}?",
+                _do_restore,
+            )
+            return
+
+        # Picker popup when multiple JSON files exist in Exports
+        box = BgBox(orientation="vertical", bg_hex=eng.C_CARD, padding=dp(10), spacing=dp(8))
+        box.add_widget(WrapLabel("Select backup JSON to restore:", fg_hex=eng.C_TEXT, font_sp=11.5, bold=True, min_h=24))
+        names = [fn for fn, _ in backups]
+        name_to_path = dict(backups)
+        spn = StyledSpinner(text=names[0], values=names, height_dp=34, font_sp=11)
+        box.add_widget(spn)
+        row = GridLayout(cols=2, size_hint_y=None, height=dp(38), spacing=dp(8))
+        pop = Popup(
+            title="Restore Backup JSON",
+            content=box,
+            size_hint=(0.90, None),
+            height=dp(210),
+            title_color=rgba("#FFFFFF"),
+            separator_color=rgba(eng.C_AMBER),
+        )
+        def _go():
+            pop.dismiss()
+            self._apply_restored_backup(name_to_path[spn.text])
+        row.add_widget(FlatButton("CANCEL", bg_hex="#64748B", height_dp=38, on_press_cb=pop.dismiss))
+        row.add_widget(FlatButton("RESTORE", bg_hex=eng.C_GREEN, height_dp=38, on_press_cb=_go))
+        box.add_widget(row)
+        pop.open()
+
+    def _apply_restored_backup(self, fpath):
+        try:
+            restored, _ = eng.import_defaults_backup(fpath)
+            self._push_data_to_vars(restored)
+            self.recalculate_all()
+            if hasattr(self, "run_blt_simulation"):
+                self.run_blt_simulation(switch_to_charts=False, silent=True)
+            eng.save_unified_data(self._collect_state(), self.config_path)
+            self._set_status(f"Restored backup: {os.path.basename(fpath)}", "#86EFAC", 3.5)
+            self.show_info(
+                "Backup Restored",
+                f"Loaded and saved all 8 tabs from:\n{fpath}",
+            )
+        except Exception as exc:
+            self.show_error("Restore Error", str(exc))
+
+
+    # ==========================================================================
+    # TAB 7: UNIT CONVERTER LAB, SI SCALE (q..Q), SI <-> CGS & BF LIVE BRIDGE
+    # ==========================================================================
+    def _build_tab7_units(self, screen):
+        wrap = BgBox(orientation="vertical", bg_hex=eng.C_BG)
+        screen.add_widget(wrap)
+
+        self._uc_syncing = False
+        self._uc_active_sub = "conv"
+        self._uc_sub_btns = {}
+        self._uc_cat = "Pressure"
+        self._uc_from = "bar"
+        self._uc_to = "psi"
+        self._uc_history = []
+        self._uc_matrix_rows = []
+        self._uc_si_base = "m"
+        self._uc_si_from_idx = 7   # nano (n, 10^-9)
+        self._uc_si_to_idx = 17    # giga (G, 10^+9)
+        self._uc_si_dirty = True
+        self._uc_sc_dir = "SI->CGS"
+        self._uc_sc_grp = "All"
+        self._uc_sc_qty = "Force"
+        self._uc_sc_dims = [1, 1, -2]   # Force: M^1 L^1 T^-2
+        self._uc_sc_dirty = True
+        self._uc_gas_mode = "Nm3 -> Am3"
+
+        # 4-Sub-Tab Bar
+        sub_bar = BgGrid(
+            cols=4,
+            bg_hex="#DCE6F1",
+            size_hint_y=None,
+            height=dp(34),
+            padding=(dp(2), dp(2)),
+            spacing=dp(2),
+        )
+        for sid, label in (
+            ("conv",   "Converter"),
+            ("prefix", "SI q<->Q"),
+            ("sicgs",  "SI <-> CGS"),
+            ("bflive", "BF Live"),
+        ):
+            btn = FlatButton(
+                label, bg_hex="#DCE6F1", fg_hex=eng.C_NAVY, font_sp=9.8, height_dp=30,
+                on_press_cb=lambda k=sid: self._select_units_subtab(k),
+            )
+            sub_bar.add_widget(btn)
+            self._uc_sub_btns[sid] = btn
+        wrap.add_widget(sub_bar)
+
+        self.uc_sm = ScreenManager(transition=NoTransition())
+        self.uc_screens = {}
+        for sid in ("conv", "prefix", "sicgs", "bflive"):
+            scr = Screen(name=sid)
+            self.uc_sm.add_widget(scr)
+            self.uc_screens[sid] = scr
+        wrap.add_widget(self.uc_sm)
+
+        self._build_units_sub_conv(self.uc_screens["conv"])
+        self._build_units_sub_prefix(self.uc_screens["prefix"])
+        self._build_units_sub_sicgs(self.uc_screens["sicgs"])
+        self._build_units_sub_bflive(self.uc_screens["bflive"])
+
+        self._select_units_subtab("conv", render_now=False)
+        self._rebuild_uc_matrix()
+        self._recalc_unit_conv()
+        self._recalc_sicgs(redraw_chart=False)
+        self._recalc_sicgs_dim()
+
+    def _select_units_subtab(self, sub_id, render_now=True):
+        self._uc_active_sub = sub_id
+        self.uc_sm.current = sub_id
+        for sid, btn in self._uc_sub_btns.items():
+            btn.set_style(
+                bg_hex=eng.C_PURPLE if sid == sub_id else "#DCE6F1",
+                fg_hex="#FFFFFF" if sid == sub_id else eng.C_NAVY,
+            )
+        if not render_now:
+            return
+        if sub_id == "prefix":
+            self._recalc_si_prefix()
+        elif sub_id == "sicgs":
+            self._recalc_sicgs(redraw_chart=True)
+            self._recalc_sicgs_dim()
+        elif sub_id == "bflive":
+            self._update_units_live_bridge()
+            self._recalc_gas_nm3()
+
+    def _on_enter_units_tab(self):
+        if self._uc_active_sub == "prefix" and self._uc_si_dirty:
+            self._recalc_si_prefix()
+        elif self._uc_active_sub == "sicgs":
+            self._recalc_sicgs(redraw_chart=self._uc_sc_dirty)
+            self._recalc_sicgs_dim()
+        elif self._uc_active_sub == "bflive":
+            self._update_units_live_bridge()
+            self._recalc_gas_nm3()
+        else:
+            self._recalc_unit_conv()
+
+    # ------------------------------------------------------------------
+    # Sub-Tab 1: Smart Converter + All-Units Live Cascade Matrix
+    # ------------------------------------------------------------------
+    def _build_units_sub_conv(self, screen):
+        self.uc_conv_scroll, parent = make_scroll_container()
+        screen.add_widget(self.uc_conv_scroll)
+
+        c_cmd = Card("1. SMART QUICK-CONVERT (E.G. '450 nm to m')", header_bg=eng.C_PURPLE)
+        parent.add_widget(c_cmd)
+
+        cmd_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        self._uc_expr_in = StyledInput(
+            halign="left", height_dp=32, font_sp=11.5, size_hint_x=0.76,
+            hint_text="e.g. 2.6 bar -> psi | 5 N to dyn | 500 ng to Gg",
+        )
+        self._uc_expr_in.bind(on_text_validate=lambda _i: self._run_smart_expr())
+        cmd_row.add_widget(self._uc_expr_in)
+        cmd_row.add_widget(
+            FlatButton("GO", bg_hex=eng.C_PURPLE, font_sp=11, height_dp=32,
+                       size_hint_x=0.24, on_press_cb=self._run_smart_expr)
+        )
+        c_cmd.body.add_widget(cmd_row)
+
+        self._uc_expr_lbl = WrapLabel(
+            "Try: '1490 C in F', '100 Pa to Ba', '1 T to G', '1 C to statC', or '12 fW to TW'.",
+            fg_hex=eng.C_SLATE, bg_hex="#F3E8FF",
+            font_sp=10, pad_x=5, pad_y=3, min_h=24,
+        )
+        c_cmd.body.add_widget(self._uc_expr_lbl)
+
+        c_main = Card("2. ALL-TYPE UNIT CONVERTER", header_bg=eng.C_NAVY)
+        parent.add_widget(c_main)
+
+        cat_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        cat_row.add_widget(
+            WrapLabel("Category:", fg_hex=eng.C_TEXT, font_sp=11, bold=True, size_hint_x=0.28, min_h=30)
+        )
+        self._uc_cat_spn = StyledSpinner(
+            text=self._uc_cat, values=eng.UNIT_CAT_ORDER, height_dp=32, font_sp=11, size_hint_x=0.72
+        )
+        self._uc_cat_spn.bind(text=self._on_uc_category_change)
+        cat_row.add_widget(self._uc_cat_spn)
+        c_main.body.add_widget(cat_row)
+
+        self._uc_cat_note = WrapLabel(
+            eng.UNIT_CATEGORIES[self._uc_cat]["note"],
+            fg_hex=eng.C_MUTED, font_sp=9.5, pad_x=2, pad_y=1, min_h=16,
+        )
+        c_main.body.add_widget(self._uc_cat_note)
+
+        val_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(36), spacing=dp(4))
+        val_row.add_widget(
+            WrapLabel("Value:", fg_hex=eng.C_TEXT, font_sp=11.5, bold=True, size_hint_x=0.20, min_h=32)
+        )
+        self._uc_val_in = StyledInput(halign="right", height_dp=34, font_sp=13, size_hint_x=0.58, numeric=True)
+        self._uc_val_in.text = "2.6"
+        self._uc_val_in.bind(text=lambda _i, _t: self._recalc_unit_conv())
+        val_row.add_widget(self._uc_val_in)
+        val_row.add_widget(
+            FlatButton("CLR", bg_hex=eng.C_AMBER, font_sp=10, height_dp=34,
+                       size_hint_x=0.22, on_press_cb=lambda: setattr(self._uc_val_in, "text", "1"))
+        )
+        c_main.body.add_widget(val_row)
+
+        pow_row = GridLayout(cols=5, size_hint_y=None, height=dp(28), spacing=dp(3))
+        for lbl, mult in (("÷10³", 1e-3), ("÷10", 0.1), ("×10", 10.0), ("×10³", 1e3)):
+            pow_row.add_widget(
+                FlatButton(lbl, bg_hex=eng.C_SLATE, font_sp=10, height_dp=28,
+                           on_press_cb=lambda m=mult: self._uc_scale_input(m))
+            )
+        pow_row.add_widget(
+            FlatButton("SWAP", bg_hex=eng.C_BLUE, font_sp=10, height_dp=28,
+                       on_press_cb=self._uc_swap_units)
+        )
+        c_main.body.add_widget(pow_row)
+
+        u_names = [u for u, _ in eng.UNIT_CATEGORIES[self._uc_cat]["units"]]
+        ft_row = GridLayout(cols=2, size_hint_y=None, height=dp(52), spacing=dp(4))
+        for title_s, attr_name, init_u, cb in (
+            ("FROM", "_uc_from_spn", self._uc_from, self._on_uc_from_change),
+            ("TO",   "_uc_to_spn",   self._uc_to,   self._on_uc_to_change),
+        ):
+            box = BoxLayout(orientation="vertical", spacing=dp(1))
+            box.add_widget(WrapLabel(title_s, fg_hex=eng.C_MUTED, font_sp=9.5, bold=True, pad_x=2, min_h=15))
+            spn = StyledSpinner(text=init_u, values=u_names, height_dp=32, font_sp=11)
+            spn.bind(text=cb)
+            setattr(self, attr_name, spn)
+            box.add_widget(spn)
+            ft_row.add_widget(box)
+        c_main.body.add_widget(ft_row)
+
+        hero = BgBox(
+            orientation="vertical", bg_hex=eng.C_ACCENT, border_hex=eng.C_BLUE,
+            size_hint_y=None, padding=(dp(8), dp(6)), spacing=dp(2),
+        )
+        hero.bind(minimum_height=hero.setter("height"))
+        self._uc_hero_val = WrapLabel("--", fg_hex=eng.C_NAVY, font_sp=18, bold=True, halign="center", pad_x=2, pad_y=2, min_h=30)
+        self._uc_hero_meta = WrapLabel("Sci: -- | Eng: --", fg_hex=eng.C_BLUE, font_sp=10.5, bold=True, halign="center", pad_x=2, min_h=18)
+        self._uc_hero_fac = WrapLabel("Factor: --", fg_hex=eng.C_SLATE, font_sp=10, halign="center", pad_x=2, min_h=18)
+        self._uc_hero_clue = WrapLabel("", fg_hex=eng.C_OK_FG, font_sp=10, bold=True, halign="center", pad_x=2, min_h=16)
+        hero.add_widget(self._uc_hero_val)
+        hero.add_widget(self._uc_hero_meta)
+        hero.add_widget(self._uc_hero_fac)
+        hero.add_widget(self._uc_hero_clue)
+        c_main.body.add_widget(hero)
+
+        act_row = GridLayout(cols=2, size_hint_y=None, height=dp(32), spacing=dp(4))
+        act_row.add_widget(
+            FlatButton("COPY RESULT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=32,
+                       on_press_cb=self._uc_copy_hero)
+        )
+        act_row.add_widget(
+            FlatButton("LOG TO HISTORY", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=32,
+                       on_press_cb=self._uc_log_current)
+        )
+        c_main.body.add_widget(act_row)
+
+        c_mat = Card("3. LIVE ALL-UNITS MATRIX (TAP UNIT -> SET 'TO')")
+        parent.add_widget(c_mat)
+        self._uc_matrix_host = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
+        self._uc_matrix_host.bind(minimum_height=self._uc_matrix_host.setter("height"))
+        c_mat.body.add_widget(self._uc_matrix_host)
+
+        c_his = Card("4. RECENT CONVERSIONS")
+        parent.add_widget(c_his)
+        self._uc_hist_host = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
+        self._uc_hist_host.bind(minimum_height=self._uc_hist_host.setter("height"))
+        c_his.body.add_widget(self._uc_hist_host)
+        self._uc_hist_host.add_widget(
+            WrapLabel("Tap 'LOG TO HISTORY' or use GO above to pin conversions.",
+                      fg_hex=eng.C_MUTED, font_sp=10, min_h=20)
+        )
+
+    def _on_uc_category_change(self, _inst, cat_name):
+        if self._uc_syncing or cat_name not in eng.UNIT_CATEGORIES:
+            return
+        self._uc_syncing = True
+        try:
+            self._uc_cat = cat_name
+            u_names = [u for u, _ in eng.UNIT_CATEGORIES[cat_name]["units"]]
+            self._uc_from = u_names[0]
+            self._uc_to = u_names[min(1, len(u_names) - 1)]
+            nice = {
+                "Length": ("m", "nm"), "Pressure": ("bar", "psi"),
+                "Temperature": ("°C", "°F"), "Mass": ("kg", "t"),
+                "Mass Flow": ("kg/hr", "t/day"), "Vol. Flow": ("m³/hr", "CFM"),
+                "Energy": ("J", "erg"), "Power": ("MW", "hp"),
+                "Force": ("N", "dyn"), "Specific Energy": ("kcal/kg", "MJ/kg"),
+                "Specific Heat": ("kcal/(kg·°C)", "kJ/(kg·K)"),
+                "Velocity": ("m/s", "km/hr"), "Density": ("t/m³", "lb/ft³"),
+                "Viscosity": ("Pa·s", "P (poise)"), "Mag. Flux D.": ("T", "G (gauss)"),
+                "Data Storage": ("GB", "GiB"),
+            }
+            if cat_name in nice and nice[cat_name][0] in u_names and nice[cat_name][1] in u_names:
+                self._uc_from, self._uc_to = nice[cat_name]
+            self._uc_from_spn.values = tuple(u_names)
+            self._uc_to_spn.values = tuple(u_names)
+            self._uc_from_spn.text = self._uc_from
+            self._uc_to_spn.text = self._uc_to
+            self._uc_cat_note.text = eng.UNIT_CATEGORIES[cat_name]["note"]
+            self._rebuild_uc_matrix()
+        finally:
+            self._uc_syncing = False
+        self._recalc_unit_conv()
+
+    def _on_uc_from_change(self, _inst, u):
+        if not self._uc_syncing:
+            self._uc_from = u
+            self._recalc_unit_conv()
+
+    def _on_uc_to_change(self, _inst, u):
+        if not self._uc_syncing:
+            self._uc_to = u
+            self._recalc_unit_conv()
+
+    def _uc_scale_input(self, mult):
+        v = eng.safe_float(self._uc_val_in.text, 1.0)
+        nv = v * mult
+        self._uc_val_in.text = f"{nv:.8g}" if math.isfinite(nv) else "1"
+
+    def _uc_swap_units(self):
+        self._uc_syncing = True
+        try:
+            self._uc_from, self._uc_to = self._uc_to, self._uc_from
+            self._uc_from_spn.text = self._uc_from
+            self._uc_to_spn.text = self._uc_to
+        finally:
+            self._uc_syncing = False
+        self._recalc_unit_conv()
+
+    def _rebuild_uc_matrix(self):
+        self._uc_matrix_host.clear_widgets()
+        self._uc_matrix_rows = []
+        for _idx, (u_lbl, _fac) in enumerate(eng.UNIT_CATEGORIES[self._uc_cat]["units"]):
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(29), spacing=dp(2))
+            ubtn = FlatButton(
+                u_lbl, bg_hex="#E2E8F0", fg_hex=eng.C_NAVY, font_sp=10, height_dp=28,
+                size_hint_x=0.30, on_press_cb=lambda u=u_lbl: self._set_uc_to_quick(u),
+            )
+            vl = Label(
+                text="--", color=rgba(eng.C_TEXT), font_size=sp(10.5), bold=True,
+                halign="right", valign="middle", size_hint_x=0.56,
+            )
+            vl.bind(size=lambda i, s: setattr(i, "text_size", s))
+            cp_btn = FlatButton(
+                "CP", bg_hex=eng.C_SLATE, font_sp=9.5, height_dp=28,
+                size_hint_x=0.14, on_press_cb=lambda u=u_lbl, l=vl: self._copy_text(f"{l.text} {u}"),
+            )
+            row.add_widget(ubtn)
+            row.add_widget(vl)
+            row.add_widget(cp_btn)
+            self._uc_matrix_host.add_widget(row)
+            self._uc_matrix_rows.append((u_lbl, ubtn, vl))
+
+    def _set_uc_to_quick(self, u_lbl):
+        self._uc_syncing = True
+        self._uc_to = u_lbl
+        self._uc_to_spn.text = u_lbl
+        self._uc_syncing = False
+        self._recalc_unit_conv()
+
+    def _recalc_unit_conv(self):
+        if self._uc_syncing:
+            return
+        raw = self._uc_val_in.text.strip()
+        if raw in ("", "-", ".", "-.", "+"):
+            self._uc_hero_val.text = "--"
+            return
+        val = eng.safe_float(raw, float("nan"))
+        if not math.isfinite(val):
+            self._uc_hero_val.text = "Invalid number"
+            return
+        try:
+            res = eng.convert_unit(val, self._uc_cat, self._uc_from, self._uc_to)
+        except Exception as exc:
+            self._uc_hero_val.text = str(exc)[:40]
+            return
+
+        std_s, sci_s, eng_s, _ = eng.format_unit_value(res["val"], sig=6)
+        _, _, _, b_exp = eng.format_unit_value(res["base_val"], sig=5)
+        self._uc_hero_val.text = f"{std_s} {self._uc_to}"
+        self._uc_hero_meta.text = f"Sci: {sci_s}   |   Eng: {eng_s}"
+        self._uc_hero_fac.text = res["factor_str"]
+        if res["warning"]:
+            self._uc_hero_clue.text = f"Warning: {res['warning']}"
+            self._uc_hero_clue.set_colors(fg_hex=eng.C_ERR_FG)
+        else:
+            self._uc_hero_clue.text = eng.get_scale_anchor(res["base_unit"], b_exp)
+            self._uc_hero_clue.set_colors(fg_hex=eng.C_OK_FG)
+
+        row_map = dict(res["all_rows"])
+        for u_lbl, ubtn, vl in self._uc_matrix_rows:
+            rv = row_map.get(u_lbl, float("nan"))
+            rs, _, _, _ = eng.format_unit_value(rv, sig=6)
+            vl.text = rs
+            if u_lbl == self._uc_from:
+                ubtn.set_style(bg_hex=eng.C_BLUE, fg_hex="#FFFFFF")
+                vl.color = rgba(eng.C_BLUE)
+            elif u_lbl == self._uc_to:
+                ubtn.set_style(bg_hex=eng.C_RED, fg_hex="#FFFFFF")
+                vl.color = rgba(eng.C_RED)
+            else:
+                ubtn.set_style(bg_hex="#E2E8F0", fg_hex=eng.C_NAVY)
+                vl.color = rgba(eng.C_TEXT)
+
+    def _run_smart_expr(self):
+        out = eng.parse_and_convert_expr(self._uc_expr_in.text)
+        if not out["ok"]:
+            self._uc_expr_lbl.text = out["error"]
+            self._uc_expr_lbl.set_colors(fg_hex=eng.C_ERR_FG, bg_hex=eng.C_ERR_BG)
+            return
+
+        self._uc_expr_lbl.text = out["summary"] + (f"  | {out['warning']}" if out.get("warning") else "")
+        self._uc_expr_lbl.set_colors(fg_hex=eng.C_OK_FG, bg_hex=eng.C_OK_BG)
+        self._uc_push_history(out["summary"])
+
+        if out["mode"] == "cat":
+            self._uc_syncing = True
+            try:
+                self._uc_cat = out["category"]
+                self._uc_from = out["from_unit"]
+                self._uc_to = out["to_unit"]
+                u_names = [u for u, _ in eng.UNIT_CATEGORIES[self._uc_cat]["units"]]
+                self._uc_cat_spn.text = self._uc_cat
+                self._uc_from_spn.values = tuple(u_names)
+                self._uc_to_spn.values = tuple(u_names)
+                self._uc_from_spn.text = self._uc_from
+                self._uc_to_spn.text = self._uc_to
+                self._uc_val_in.text = f"{out['value']:g}"
+                self._uc_cat_note.text = eng.UNIT_CATEGORIES[self._uc_cat]["note"]
+                self._rebuild_uc_matrix()
+            finally:
+                self._uc_syncing = False
+            self._recalc_unit_conv()
+        elif out["mode"] == "si":
+            self._uc_syncing = True
+            try:
+                self._uc_si_base = out["base_sym"]
+                self._uc_si_from_idx = out["from_idx"]
+                self._uc_si_to_idx = out["to_idx"]
+                self._uc_si_val_in.text = f"{out['value']:g}"
+                self._uc_si_base_spn.text = out["base_sym"] if out["base_sym"] in eng.SI_BASE_CHOICES else "m"
+                self._uc_si_custom_base.text = out["base_sym"]
+                self._uc_si_from_sld.value = out["from_idx"]
+                self._uc_si_to_sld.value = out["to_idx"]
+            finally:
+                self._uc_syncing = False
+            self._select_units_subtab("prefix")
+
+    def _copy_text(self, text):
+        try:
+            Clipboard.copy(str(text))
+            self._set_status(f"Copied: {str(text)[:36]}", "#86EFAC", 2.2)
+        except Exception as exc:
+            self.show_error("Clipboard Error", str(exc))
+
+    def _uc_copy_hero(self):
+        self._copy_text(self._uc_hero_val.text)
+
+    def _uc_log_current(self):
+        val = eng.safe_float(self._uc_val_in.text, float("nan"))
+        if math.isfinite(val):
+            self._uc_push_history(f"{val:g} {self._uc_from} = {self._uc_hero_val.text}")
+
+    def _uc_push_history(self, entry):
+        if entry in self._uc_history:
+            self._uc_history.remove(entry)
+        self._uc_history.insert(0, entry)
+        self._uc_history = self._uc_history[:8]
+        self._uc_hist_host.clear_widgets()
+        for h_txt in self._uc_history:
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(26), spacing=dp(2))
+            row.add_widget(
+                WrapLabel(h_txt, fg_hex=eng.C_TEXT, bg_hex=eng.C_ZEBRA,
+                          font_sp=10, size_hint_x=0.84, pad_x=4, pad_y=2, min_h=24)
+            )
+            row.add_widget(
+                FlatButton("CP", bg_hex=eng.C_SLATE, font_sp=9.5, height_dp=24,
+                           size_hint_x=0.16, on_press_cb=lambda t=h_txt: self._copy_text(t))
+            )
+            self._uc_hist_host.add_widget(row)
+
+    # ------------------------------------------------------------------
+    # Sub-Tab 2: Creative SI Prefix Explorer (quecto 10^-30 <-> quetta 10^30)
+    # ------------------------------------------------------------------
+    def _build_units_sub_prefix(self, screen):
+        self.uc_prefix_scroll, parent = make_scroll_container()
+        screen.add_widget(self.uc_prefix_scroll)
+
+        c_rul = Card("1. LOGARITHMIC SI PREFIX RULER (q 10^-30 <-> Q 10^30)", header_bg=eng.C_NAVY)
+        parent.add_widget(c_rul)
+
+        img_host = BgBox(
+            orientation="vertical", bg_hex=eng.C_CARD, border_hex="#94A3B8",
+            size_hint_y=None, height=dp(190), padding=dp(2),
+        )
+        self._uc_si_img = KivyImage(allow_stretch=True, keep_ratio=True)
+        img_host.add_widget(self._uc_si_img)
+        c_rul.body.add_widget(img_host)
+
+        preset_row = GridLayout(cols=4, size_hint_y=None, height=dp(30), spacing=dp(3))
+        for lbl, fi, ti in (("n -> G", 7, 17), ("p -> M", 6, 16), ("µ -> k", 8, 15), ("q -> Q", 0, 24)):
+            preset_row.add_widget(
+                FlatButton(lbl, bg_hex=eng.C_PURPLE, font_sp=10, height_dp=28,
+                           on_press_cb=lambda f=fi, t=ti: self._uc_si_preset(f, t))
+            )
+        c_rul.body.add_widget(preset_row)
+
+        c_ctrl = Card("2. VALUE, BASE UNIT & PREFIX SLIDERS")
+        parent.add_widget(c_ctrl)
+
+        top_r = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        top_r.add_widget(WrapLabel("Val:", fg_hex=eng.C_TEXT, font_sp=11, bold=True, size_hint_x=0.14, min_h=30))
+        self._uc_si_val_in = StyledInput(halign="right", height_dp=32, font_sp=12, size_hint_x=0.34, numeric=True)
+        self._uc_si_val_in.text = "1"
+        self._uc_si_val_in.bind(text=lambda _i, _t: self._recalc_si_prefix())
+        top_r.add_widget(self._uc_si_val_in)
+
+        top_r.add_widget(WrapLabel("Base:", fg_hex=eng.C_TEXT, font_sp=11, bold=True, size_hint_x=0.16, min_h=30))
+        self._uc_si_base_spn = StyledSpinner(
+            text="m", values=eng.SI_BASE_CHOICES, height_dp=32, font_sp=11, size_hint_x=0.18
+        )
+        self._uc_si_base_spn.bind(text=self._on_si_base_pick)
+        top_r.add_widget(self._uc_si_base_spn)
+
+        self._uc_si_custom_base = StyledInput(halign="center", height_dp=32, font_sp=11.5, size_hint_x=0.18)
+        self._uc_si_custom_base.text = "m"
+        self._uc_si_custom_base.bind(text=lambda _i, t: self._on_si_custom_base(t))
+        top_r.add_widget(self._uc_si_custom_base)
+        c_ctrl.body.add_widget(top_r)
+
+        f_hdr = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(20))
+        f_hdr.add_widget(WrapLabel("FROM PREFIX:", fg_hex=eng.C_BLUE, font_sp=10.5, bold=True, size_hint_x=0.45, min_h=18))
+        self._uc_si_from_lbl = WrapLabel("nano (nm, 10^-9)", fg_hex=eng.C_BLUE, font_sp=10.5, bold=True, halign="right", size_hint_x=0.55, min_h=18)
+        f_hdr.add_widget(self._uc_si_from_lbl)
+        c_ctrl.body.add_widget(f_hdr)
+
+        self._uc_si_from_sld = Slider(
+            min=0, max=len(eng.SI_PREFIX_LIST) - 1, value=self._uc_si_from_idx, step=1,
+            size_hint_y=None, height=dp(30), value_track=True, value_track_color=rgba(eng.C_BLUE),
+        )
+        self._uc_si_from_sld.bind(value=lambda _i, v: self._on_si_slider("from", v))
+        c_ctrl.body.add_widget(self._uc_si_from_sld)
+
+        t_hdr = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(20))
+        t_hdr.add_widget(WrapLabel("TO PREFIX:", fg_hex=eng.C_RED, font_sp=10.5, bold=True, size_hint_x=0.45, min_h=18))
+        self._uc_si_to_lbl = WrapLabel("giga (Gm, 10^9)", fg_hex=eng.C_RED, font_sp=10.5, bold=True, halign="right", size_hint_x=0.55, min_h=18)
+        t_hdr.add_widget(self._uc_si_to_lbl)
+        c_ctrl.body.add_widget(t_hdr)
+
+        self._uc_si_to_sld = Slider(
+            min=0, max=len(eng.SI_PREFIX_LIST) - 1, value=self._uc_si_to_idx, step=1,
+            size_hint_y=None, height=dp(30), value_track=True, value_track_color=rgba(eng.C_RED),
+        )
+        self._uc_si_to_sld.bind(value=lambda _i, v: self._on_si_slider("to", v))
+        c_ctrl.body.add_widget(self._uc_si_to_sld)
+
+        self._uc_si_result_lbl = WrapLabel(
+            "--", fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=12, bold=True, halign="center", pad_x=6, pad_y=6, min_h=54,
+        )
+        c_ctrl.body.add_widget(self._uc_si_result_lbl)
+
+        si_btns = GridLayout(cols=2, size_hint_y=None, height=dp(32), spacing=dp(4))
+        si_btns.add_widget(
+            FlatButton("SWAP PREFIX", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=32,
+                       on_press_cb=lambda: self._uc_si_preset(self._uc_si_to_idx, self._uc_si_from_idx))
+        )
+        si_btns.add_widget(
+            FlatButton("COPY RESULT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=32,
+                       on_press_cb=lambda: self._copy_text(self._uc_si_result_lbl.text.splitlines()[0]))
+        )
+        c_ctrl.body.add_widget(si_btns)
+
+        c_lad = Card("3. ALL 25 SI PREFIX STEPS (TAP TO SET 'TO')")
+        parent.add_widget(c_lad)
+        self._uc_si_ladder_rows = []
+        for idx, (pname, psym, pexp) in enumerate(eng.SI_PREFIX_LIST):
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(26), spacing=dp(2))
+            pbtn = FlatButton(
+                f"{pname} ({psym or 'base'})",
+                bg_hex="#E2E8F0", fg_hex=eng.C_NAVY, font_sp=9.8, height_dp=24,
+                size_hint_x=0.38, on_press_cb=lambda i=idx: self._uc_si_preset(self._uc_si_from_idx, i),
+            )
+            elbl = Label(
+                text=f"10^{pexp:+d}", color=rgba(eng.C_MUTED), font_size=sp(9.5),
+                halign="center", valign="middle", size_hint_x=0.18,
+            )
+            elbl.bind(size=lambda i, s: setattr(i, "text_size", s))
+            vlbl = Label(
+                text="--", color=rgba(eng.C_TEXT), font_size=sp(10), bold=True,
+                halign="right", valign="middle", size_hint_x=0.44,
+            )
+            vlbl.bind(size=lambda i, s: setattr(i, "text_size", s))
+            row.add_widget(pbtn)
+            row.add_widget(elbl)
+            row.add_widget(vlbl)
+            c_lad.body.add_widget(row)
+            self._uc_si_ladder_rows.append((idx, pbtn, vlbl))
+
+    def _on_si_base_pick(self, _inst, sym):
+        if self._uc_syncing:
+            return
+        self._uc_syncing = True
+        self._uc_si_base = sym
+        self._uc_si_custom_base.text = sym
+        self._uc_syncing = False
+        self._recalc_si_prefix()
+
+    def _on_si_custom_base(self, txt):
+        if self._uc_syncing:
+            return
+        self._uc_si_base = txt.strip() or "m"
+        self._recalc_si_prefix()
+
+    def _on_si_slider(self, which, val):
+        if self._uc_syncing:
+            return
+        idx = int(round(val))
+        if which == "from":
+            self._uc_si_from_idx = idx
+        else:
+            self._uc_si_to_idx = idx
+        self._recalc_si_prefix()
+
+    def _uc_si_preset(self, from_idx, to_idx):
+        self._uc_syncing = True
+        try:
+            self._uc_si_from_idx = int(from_idx)
+            self._uc_si_to_idx = int(to_idx)
+            self._uc_si_from_sld.value = self._uc_si_from_idx
+            self._uc_si_to_sld.value = self._uc_si_to_idx
+        finally:
+            self._uc_syncing = False
+        self._recalc_si_prefix()
+
+    def _recalc_si_prefix(self):
+        if self._uc_syncing:
+            return
+        val = eng.safe_float(self._uc_si_val_in.text, 0.0)
+        base = self._uc_si_base or "m"
+        info = eng.convert_si_prefix(val, self._uc_si_from_idx, self._uc_si_to_idx, base_sym=base)
+
+        self._uc_si_from_lbl.text = f"{info['from_name']} ({info['from_lbl']}, 10^{info['from_exp']})"
+        self._uc_si_to_lbl.text = f"{info['to_name']} ({info['to_lbl']}, 10^{info['to_exp']})"
+        self._uc_si_result_lbl.text = (
+            f"{val:g} {info['from_lbl']} = {info['std']} {info['to_lbl']}\n"
+            f"Jump: {info['delta_exp']:+d} decades  |  Eng: {info['eng']}\n"
+            f"{info['anchor']}"
+        )
+
+        try:
+            png_bytes = eng.render_si_ladder_png_bytes(
+                self._uc_si_from_idx, self._uc_si_to_idx, base_sym=base, val=val
+            )
+            self._uc_si_img.texture = CoreImage(io.BytesIO(png_bytes), ext="png").texture
+            self._uc_si_img.canvas.ask_update()
+            self._uc_si_dirty = False
+        except Exception:
+            self._uc_si_dirty = True
+
+        for idx, pbtn, vlbl in self._uc_si_ladder_rows:
+            step = eng.convert_si_prefix(val, self._uc_si_from_idx, idx, base_sym=base)
+            vlbl.text = f"{step['std']} {step['to_lbl']}"
+            if idx == self._uc_si_from_idx:
+                pbtn.set_style(bg_hex=eng.C_BLUE, fg_hex="#FFFFFF")
+                vlbl.color = rgba(eng.C_BLUE)
+            elif idx == self._uc_si_to_idx:
+                pbtn.set_style(bg_hex=eng.C_RED, fg_hex="#FFFFFF")
+                vlbl.color = rgba(eng.C_RED)
+            elif eng.SI_PREFIX_LIST[idx][2] == 0:
+                pbtn.set_style(bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG)
+                vlbl.color = rgba(eng.C_OK_FG)
+            else:
+                pbtn.set_style(bg_hex="#E2E8F0", fg_hex=eng.C_NAVY)
+                vlbl.color = rgba(eng.C_TEXT)
+
+    # ------------------------------------------------------------------
+    # Sub-Tab 3: SI <-> CGS Lab (Mechanical, Fluids/Thermal, EM & Dim Lab)
+    # ------------------------------------------------------------------
+    def _build_units_sub_sicgs(self, screen):
+        self.uc_sicgs_scroll, parent = make_scroll_container()
+        screen.add_widget(self.uc_sicgs_scroll)
+
+        c_ch = Card("1. SI <-> CGS SCALE JUMP CHART (LOG10 FACTOR)", header_bg=eng.C_NAVY)
+        parent.add_widget(c_ch)
+        img_host = BgBox(
+            orientation="vertical", bg_hex=eng.C_CARD, border_hex="#94A3B8",
+            size_hint_y=None, height=dp(215), padding=dp(2),
+        )
+        self._uc_sc_img = KivyImage(allow_stretch=True, keep_ratio=True)
+        img_host.add_widget(self._uc_sc_img)
+        c_ch.body.add_widget(img_host)
+
+        c_conv = Card("2. SI <-> CGS CONVERTER (MECHANICAL, THERMAL & EM)")
+        parent.add_widget(c_conv)
+
+        dir_row = GridLayout(cols=2, size_hint_y=None, height=dp(30), spacing=dp(4))
+        self._uc_sc_b1 = FlatButton(
+            "SI  ->  CGS", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: self._set_sicgs_dir("SI->CGS"),
+        )
+        self._uc_sc_b2 = FlatButton(
+            "CGS  ->  SI", bg_hex="#CBD5E1", fg_hex=eng.C_NAVY, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: self._set_sicgs_dir("CGS->SI"),
+        )
+        dir_row.add_widget(self._uc_sc_b1)
+        dir_row.add_widget(self._uc_sc_b2)
+        c_conv.body.add_widget(dir_row)
+
+        filt_row = GridLayout(cols=2, size_hint_y=None, height=dp(50), spacing=dp(4))
+        b_grp = BoxLayout(orientation="vertical", spacing=dp(1))
+        b_grp.add_widget(WrapLabel("SYSTEM GROUP", fg_hex=eng.C_MUTED, font_sp=9.2, bold=True, min_h=14))
+        self._uc_sc_grp_spn = StyledSpinner(
+            text=self._uc_sc_grp, values=eng.SI_CGS_GROUPS, height_dp=32, font_sp=10.5
+        )
+        self._uc_sc_grp_spn.bind(text=self._on_sicgs_grp_change)
+        b_grp.add_widget(self._uc_sc_grp_spn)
+
+        b_qty = BoxLayout(orientation="vertical", spacing=dp(1))
+        b_qty.add_widget(WrapLabel("QUANTITY", fg_hex=eng.C_MUTED, font_sp=9.2, bold=True, min_h=14))
+        qty_names = [r[1] for r in eng.SI_CGS_TABLE]
+        self._uc_sc_qty_spn = StyledSpinner(
+            text=self._uc_sc_qty, values=qty_names, height_dp=32, font_sp=10.5
+        )
+        self._uc_sc_qty_spn.bind(text=self._on_sicgs_qty_change)
+        b_qty.add_widget(self._uc_sc_qty_spn)
+        filt_row.add_widget(b_grp)
+        filt_row.add_widget(b_qty)
+        c_conv.body.add_widget(filt_row)
+
+        val_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(36), spacing=dp(4))
+        val_row.add_widget(WrapLabel("Value:", fg_hex=eng.C_TEXT, font_sp=11.5, bold=True, size_hint_x=0.20, min_h=32))
+        self._uc_sc_val_in = StyledInput(halign="right", height_dp=34, font_sp=13, size_hint_x=0.58, numeric=True)
+        self._uc_sc_val_in.text = "1"
+        self._uc_sc_val_in.bind(text=self._on_sicgs_val_change)
+        val_row.add_widget(self._uc_sc_val_in)
+        val_row.add_widget(
+            FlatButton("RESET 1", bg_hex=eng.C_AMBER, font_sp=9.8, height_dp=34,
+                       size_hint_x=0.22, on_press_cb=lambda: setattr(self._uc_sc_val_in, "text", "1"))
+        )
+        c_conv.body.add_widget(val_row)
+
+        hero = BgBox(
+            orientation="vertical", bg_hex=eng.C_ACCENT, border_hex=eng.C_BLUE,
+            size_hint_y=None, padding=(dp(8), dp(6)), spacing=dp(2),
+        )
+        hero.bind(minimum_height=hero.setter("height"))
+        self._uc_sc_hero_val = WrapLabel("--", fg_hex=eng.C_NAVY, font_sp=16, bold=True, halign="center", min_h=28)
+        self._uc_sc_hero_sci = WrapLabel("--", fg_hex=eng.C_BLUE, font_sp=10.2, bold=True, halign="center", min_h=18)
+        self._uc_sc_hero_note = WrapLabel("--", fg_hex=eng.C_SLATE, font_sp=10, halign="center", min_h=18)
+        hero.add_widget(self._uc_sc_hero_val)
+        hero.add_widget(self._uc_sc_hero_sci)
+        hero.add_widget(self._uc_sc_hero_note)
+        c_conv.body.add_widget(hero)
+
+        btn_row = GridLayout(cols=2, size_hint_y=None, height=dp(32), spacing=dp(4))
+        btn_row.add_widget(
+            FlatButton("COPY RESULT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=32,
+                       on_press_cb=lambda: self._copy_text(self._uc_sc_hero_val.text))
+        )
+        btn_row.add_widget(
+            FlatButton("OPEN IN CONVERTER", bg_hex=eng.C_SLATE, font_sp=10.2, height_dp=32,
+                       on_press_cb=self._send_sicgs_to_conv)
+        )
+        c_conv.body.add_widget(btn_row)
+
+        c_dim = Card("3. DIMENSIONAL LAB [M^a L^b T^c] -> 10^(3a+2b)", header_bg=eng.C_PURPLE)
+        parent.add_widget(c_dim)
+
+        step_row = GridLayout(cols=3, size_hint_y=None, height=dp(58), spacing=dp(4))
+        self._uc_sc_dim_lbls = []
+        for idx, (sym, desc) in enumerate((("M", "Mass"), ("L", "Length"), ("T", "Time"))):
+            cell = BgBox(
+                orientation="vertical", bg_hex=eng.C_ZEBRA, border_hex="#CBD5E1",
+                padding=(dp(3), dp(3)), spacing=dp(2),
+            )
+            cell.add_widget(
+                WrapLabel(f"{sym} ({desc})", fg_hex=eng.C_PURPLE, font_sp=9.5, bold=True, halign="center", min_h=15)
+            )
+            ctrl = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(2))
+            ctrl.add_widget(
+                FlatButton("−", bg_hex=eng.C_SLATE, font_sp=14, height_dp=30,
+                           size_hint_x=0.30, on_press_cb=lambda i=idx: self._step_sicgs_dim(i, -1))
+            )
+            dl = Label(
+                text=str(self._uc_sc_dims[idx]), color=rgba(eng.C_NAVY),
+                font_size=sp(13), bold=True, size_hint_x=0.40,
+            )
+            ctrl.add_widget(dl)
+            ctrl.add_widget(
+                FlatButton("+", bg_hex=eng.C_PURPLE, font_sp=14, height_dp=30,
+                           size_hint_x=0.30, on_press_cb=lambda i=idx: self._step_sicgs_dim(i, 1))
+            )
+            cell.add_widget(ctrl)
+            step_row.add_widget(cell)
+            self._uc_sc_dim_lbls.append(dl)
+        c_dim.body.add_widget(step_row)
+
+        self._uc_sc_dim_out = WrapLabel(
+            "--", fg_hex=eng.C_NAVY, bg_hex="#F3E8FF",
+            font_sp=10.8, bold=True, halign="center", pad_x=6, pad_y=5, min_h=48,
+        )
+        c_dim.body.add_widget(self._uc_sc_dim_out)
+
+        c_tbl = Card("4. SI <-> CGS QUICK TABLE (TAP ROW TO CONVERT)")
+        parent.add_widget(c_tbl)
+        self._uc_sc_tbl_host = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
+        self._uc_sc_tbl_host.bind(minimum_height=self._uc_sc_tbl_host.setter("height"))
+        c_tbl.body.add_widget(self._uc_sc_tbl_host)
+        self._rebuild_sicgs_table()
+
+    def _on_sicgs_val_change(self, _inst, _txt):
+        self._recalc_sicgs(redraw_chart=False)
+        self._recalc_sicgs_dim()
+
+    def _set_sicgs_dir(self, direction):
+        self._uc_sc_dir = direction
+        is_si = (direction == "SI->CGS")
+        self._uc_sc_b1.set_style(bg_hex=eng.C_BLUE if is_si else "#CBD5E1", fg_hex="#FFFFFF" if is_si else eng.C_NAVY)
+        self._uc_sc_b2.set_style(bg_hex="#CBD5E1" if is_si else eng.C_BLUE, fg_hex=eng.C_NAVY if is_si else "#FFFFFF")
+        self._recalc_sicgs(redraw_chart=True)
+        self._recalc_sicgs_dim()
+
+    def _on_sicgs_grp_change(self, _inst, grp):
+        if self._uc_syncing:
+            return
+        self._uc_syncing = True
+        try:
+            self._uc_sc_grp = grp
+            rows = eng.SI_CGS_TABLE if grp == "All" else [r for r in eng.SI_CGS_TABLE if r[0] == grp]
+            qnames = [r[1] for r in rows]
+            self._uc_sc_qty_spn.values = tuple(qnames)
+            if self._uc_sc_qty not in qnames:
+                self._uc_sc_qty = qnames[0]
+            self._uc_sc_qty_spn.text = self._uc_sc_qty
+            self._rebuild_sicgs_table()
+        finally:
+            self._uc_syncing = False
+        self._recalc_sicgs(redraw_chart=True)
+
+    def _on_sicgs_qty_change(self, _inst, qname):
+        if self._uc_syncing or qname not in eng.SI_CGS_BY_NAME:
+            return
+        self._uc_sc_qty = qname
+        self._recalc_sicgs(redraw_chart=True)
+
+    def _pick_sicgs_row(self, qname):
+        self._uc_syncing = True
+        self._uc_sc_qty = qname
+        self._uc_sc_qty_spn.text = qname
+        self._uc_syncing = False
+        self._recalc_sicgs(redraw_chart=True)
+
+    def _rebuild_sicgs_table(self):
+        self._uc_sc_tbl_host.clear_widgets()
+        rows = (
+            eng.SI_CGS_TABLE
+            if self._uc_sc_grp == "All"
+            else [r for r in eng.SI_CGS_TABLE if r[0] == self._uc_sc_grp]
+        )
+        for idx, (_grp, qname, si_u, cgs_u, _fac, note, _cat, em_tag) in enumerate(rows):
+            rbg = eng.C_CARD if idx % 2 == 0 else eng.C_ZEBRA
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), spacing=dp(2))
+            qbtn = FlatButton(
+                qname, bg_hex="#E2E8F0", fg_hex=eng.C_NAVY, font_sp=9.4, height_dp=26,
+                size_hint_x=0.38, on_press_cb=lambda q=qname: self._pick_sicgs_row(q),
+            )
+            txt = f"{si_u} <-> {cgs_u}" + (f" [{em_tag}]" if em_tag else "")
+            row.add_widget(qbtn)
+            row.add_widget(WrapLabel(txt, fg_hex=eng.C_TEXT, bg_hex=rbg, font_sp=9.3,
+                                     size_hint_x=0.36, pad_x=2, min_h=24))
+            row.add_widget(WrapLabel(note.split("(", 1)[0].strip() if "1 " in note[:3] else note,
+                                     fg_hex=eng.C_BLUE, bg_hex=rbg, font_sp=8.8, bold=True,
+                                     halign="right", size_hint_x=0.26, pad_x=2, min_h=24))
+            self._uc_sc_tbl_host.add_widget(row)
+
+    def _recalc_sicgs(self, redraw_chart=False):
+        raw = self._uc_sc_val_in.text.strip()
+        if raw in ("", "-", ".", "-.", "+"):
+            self._uc_sc_hero_val.text = "--"
+            return
+        val = eng.safe_float(raw, float("nan"))
+        if not math.isfinite(val):
+            self._uc_sc_hero_val.text = "Invalid number"
+            return
+        out = eng.convert_si_cgs(val, self._uc_sc_qty, direction=self._uc_sc_dir)
+        em_sfx = f"  [{out['em_tag']}]" if out["em_tag"] else ""
+        self._uc_sc_hero_val.text = f"{out['std']} {out['to_u']}"
+        self._uc_sc_hero_sci.text = f"Sci: {out['sci']}  |  Eng: {out['eng']}{em_sfx}"
+        self._uc_sc_hero_note.text = (
+            f"1 {out['from_u']} = {out['factor_std']} {out['to_u']}  •  {out['note']}"
+        )
+        if redraw_chart:
+            try:
+                png_bytes = eng.render_si_cgs_chart_png_bytes(self._uc_sc_qty, direction=self._uc_sc_dir)
+                self._uc_sc_img.texture = CoreImage(io.BytesIO(png_bytes), ext="png").texture
+                self._uc_sc_img.canvas.ask_update()
+                self._uc_sc_dirty = False
+            except Exception:
+                self._uc_sc_dirty = True
+
+    def _step_sicgs_dim(self, idx, delta):
+        self._uc_sc_dims[idx] = max(-6, min(6, self._uc_sc_dims[idx] + delta))
+        self._uc_sc_dim_lbls[idx].text = str(self._uc_sc_dims[idx])
+        self._recalc_sicgs_dim()
+
+    def _recalc_sicgs_dim(self):
+        val = eng.safe_float(self._uc_sc_val_in.text, 1.0)
+        d = eng.convert_si_cgs_dimensions(
+            val, self._uc_sc_dims[0], self._uc_sc_dims[1], self._uc_sc_dims[2],
+            direction=self._uc_sc_dir,
+        )
+        self._uc_sc_dim_out.text = (
+            f"[{d['dim_str']}]  •  {d['match']}\n"
+            f"{val:g} {d['from_u']}  =  {d['std']} {d['to_u']}\n"
+            f"Factor: 10^({d['exp_shift']:+d})  |  Eng: {d['eng']}"
+        )
+
+    def _send_sicgs_to_conv(self):
+        row = eng.SI_CGS_BY_NAME.get(self._uc_sc_qty)
+        if not row:
+            return
+        _grp, _q, si_u, cgs_u, _fac, _note, cat_link, _em = row
+        val = eng.safe_float(self._uc_sc_val_in.text, 1.0)
+        fu, tu = (si_u, cgs_u) if self._uc_sc_dir == "SI->CGS" else (cgs_u, si_u)
+        self._send_live_to_conv(cat_link, fu, tu, val)
+
+    # ------------------------------------------------------------------
+    # Sub-Tab 4: Live BF Bridge, Nm³ <-> Actual m³ Gas Tool & Constants
+    # ------------------------------------------------------------------
+    def _build_units_sub_bflive(self, screen):
+        self.uc_bflive_scroll, parent = make_scroll_container()
+        screen.add_widget(self.uc_bflive_scroll)
+
+        c_gas = Card("1. GAS VOLUME CONVERTER (Nm³ <-> ACTUAL m³)", header_bg=eng.C_NAVY)
+        parent.add_widget(c_gas)
+
+        g_mode_row = GridLayout(cols=2, size_hint_y=None, height=dp(30), spacing=dp(4))
+        self._uc_gas_m1 = FlatButton(
+            "Nm³ -> Actual m³", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: self._set_gas_mode("Nm3 -> Am3"),
+        )
+        self._uc_gas_m2 = FlatButton(
+            "Actual m³ -> Nm³", bg_hex="#CBD5E1", fg_hex=eng.C_NAVY, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: self._set_gas_mode("Am3 -> Nm3"),
+        )
+        g_mode_row.add_widget(self._uc_gas_m1)
+        g_mode_row.add_widget(self._uc_gas_m2)
+        c_gas.body.add_widget(g_mode_row)
+
+        gg = GridLayout(cols=3, size_hint_y=None, height=dp(52), spacing=dp(4))
+        self._uc_gas_v = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
+        self._uc_gas_t = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
+        self._uc_gas_p = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True)
+        self._uc_gas_v.text = "130000"
+        self._uc_gas_t.text = "1050"
+        self._uc_gas_p.text = "2.60"
+        for lbl, widget in (("Vol (m³/h)", self._uc_gas_v), ("Temp (°C)", self._uc_gas_t), ("P (bar g)", self._uc_gas_p)):
+            box = BoxLayout(orientation="vertical", spacing=dp(1))
+            box.add_widget(WrapLabel(lbl, fg_hex=eng.C_MUTED, font_sp=9.5, bold=True, min_h=15))
+            widget.bind(text=lambda _i, _t: self._recalc_gas_nm3())
+            box.add_widget(widget)
+            gg.add_widget(box)
+        c_gas.body.add_widget(gg)
+
+        fill_row = GridLayout(cols=2, size_hint_y=None, height=dp(30), spacing=dp(4))
+        fill_row.add_widget(
+            FlatButton("USE LIVE HBT / HBP", bg_hex=eng.C_SLATE, font_sp=10, height_dp=28,
+                       on_press_cb=lambda: self._fill_gas_from_bf("blast"))
+        )
+        fill_row.add_widget(
+            FlatButton("USE LIVE TOP T / TGP", bg_hex=eng.C_SLATE, font_sp=10, height_dp=28,
+                       on_press_cb=lambda: self._fill_gas_from_bf("top"))
+        )
+        c_gas.body.add_widget(fill_row)
+
+        self._uc_gas_out = WrapLabel(
+            "--", fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=11.5, bold=True, halign="center", pad_x=6, pad_y=5, min_h=34,
+        )
+        c_gas.body.add_widget(self._uc_gas_out)
+
+        c_live = Card("2. LIVE FURNACE READINGS (MULTI-UNIT SNAPSHOT)")
+        parent.add_widget(c_live)
+        self._uc_live_host = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
+        self._uc_live_host.bind(minimum_height=self._uc_live_host.setter("height"))
+        c_live.body.add_widget(self._uc_live_host)
+
+        c_con = Card("3. PHYSICS CONSTANTS (CODATA 2022 / EXACT SI)")
+        parent.add_widget(c_con)
+        for idx, (sym, cname, val_s, _src_tag) in enumerate(eng.PHYSICS_CONSTANTS):
+            rbg = eng.C_CARD if idx % 2 == 0 else eng.C_ZEBRA
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(24), spacing=dp(2))
+            row.add_widget(WrapLabel(sym, fg_hex=eng.C_PURPLE, bg_hex=rbg, font_sp=10, bold=True,
+                                     halign="center", size_hint_x=0.12, pad_x=1, min_h=22))
+            row.add_widget(WrapLabel(cname, fg_hex=eng.C_TEXT, bg_hex=rbg, font_sp=9.5,
+                                     size_hint_x=0.38, pad_x=2, min_h=22))
+            row.add_widget(WrapLabel(val_s, fg_hex=eng.C_NAVY, bg_hex=rbg, font_sp=9.5, bold=True,
+                                     halign="right", size_hint_x=0.50, pad_x=2, min_h=22))
+            c_con.body.add_widget(row)
+
+    def _set_gas_mode(self, mode):
+        self._uc_gas_mode = mode
+        is_fwd = (mode == "Nm3 -> Am3")
+        self._uc_gas_m1.set_style(bg_hex=eng.C_BLUE if is_fwd else "#CBD5E1", fg_hex="#FFFFFF" if is_fwd else eng.C_NAVY)
+        self._uc_gas_m2.set_style(bg_hex="#CBD5E1" if is_fwd else eng.C_BLUE, fg_hex=eng.C_NAVY if is_fwd else "#FFFFFF")
+        self._recalc_gas_nm3()
+
+    def _fill_gas_from_bf(self, which):
+        cfg = self._last_cfg or self._collect_state()
+        bl = cfg["blast"]
+        if which == "blast":
+            self._uc_gas_v.text = f"{eng.safe_float(bl.get('cold_blast_nm3hr'), 130000.0):.0f}"
+            self._uc_gas_t.text = f"{eng.safe_float(bl.get('hbt_c'), 1050.0):.1f}"
+            self._uc_gas_p.text = f"{eng.safe_float(bl.get('hbp_bar'), 2.60):.2f}"
+        else:
+            bfg = (
+                self._blt_data["bfg_flow"]
+                if self._blt_data
+                else eng.safe_float(bl.get("cold_blast_nm3hr")) * eng.safe_float(bl.get("bfg_ratio"), 1.35)
+            )
+            self._uc_gas_v.text = f"{bfg:.0f}"
+            self._uc_gas_t.text = f"{eng.safe_float(bl.get('top_temp_c'), 160.0):.1f}"
+            self._uc_gas_p.text = f"{eng.safe_float(bl.get('tgp_bar'), 1.20):.2f}"
+        self._recalc_gas_nm3()
+
+    def _recalc_gas_nm3(self):
+        v = eng.safe_float(self._uc_gas_v.text, 0.0)
+        t = eng.safe_float(self._uc_gas_t.text, 0.0)
+        p = eng.safe_float(self._uc_gas_p.text, 0.0)
+        try:
+            res, fac = eng.convert_nm3_actual(v, t, p, mode=self._uc_gas_mode)
+            unit_out = "Actual m³/h" if self._uc_gas_mode == "Nm3 -> Am3" else "Nm³/h"
+            self._uc_gas_out.text = (
+                f"{res:,.1f} {unit_out}  ({res/3600.0:,.2f} /s)\n"
+                f"Expansion Factor: {fac:.4f}×  |  P_abs: {101.325 + p*100.0:.1f} kPa"
+            )
+            self._uc_gas_out.set_colors(fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT)
+        except Exception as exc:
+            self._uc_gas_out.text = str(exc)
+            self._uc_gas_out.set_colors(fg_hex=eng.C_ERR_FG, bg_hex=eng.C_ERR_BG)
+
+    def _send_live_to_conv(self, cat, from_u, to_u, val):
+        self._uc_syncing = True
+        try:
+            self._uc_cat = cat
+            self._uc_from = from_u
+            self._uc_to = to_u
+            u_names = [u for u, _ in eng.UNIT_CATEGORIES[cat]["units"]]
+            self._uc_cat_spn.text = cat
+            self._uc_from_spn.values = tuple(u_names)
+            self._uc_to_spn.values = tuple(u_names)
+            self._uc_from_spn.text = from_u
+            self._uc_to_spn.text = to_u
+            self._uc_val_in.text = f"{val:.6g}"
+            self._uc_cat_note.text = eng.UNIT_CATEGORIES[cat]["note"]
+            self._rebuild_uc_matrix()
+        finally:
+            self._uc_syncing = False
+        self._select_units_subtab("conv")
+        self._recalc_unit_conv()
+
+    def _update_units_live_bridge(self):
+        cfg = self._last_cfg or self._collect_state()
+        r = self._last_burden
+        bf52 = self._last_bf52
+        if not r or not bf52:
+            return
+        bl = cfg["blast"]
+        v = bf52.get("vals", {})
+        hbp = eng.safe_float(bl.get("hbp_bar"))
+        tgp = eng.safe_float(bl.get("tgp_bar"))
+        hbt = eng.safe_float(bl.get("hbt_c"))
+        hmt = eng.safe_float(cfg["hm_targets"].get("temp_c"))
+        cb = eng.safe_float(bl.get("cold_blast_nm3hr"))
+        wv = eng.safe_float(cfg["params"].get("working_vol_m3"))
+        cpc = eng.safe_float(cfg["params"].get("cp_coke"))
+
+        items = [
+            ("HBP", "Pressure", "bar", "psi", hbp,
+             f"{hbp:.2f} bar = {hbp*14.5038:.1f} psi | {hbp*1.01972:.2f} kgf/cm²"),
+            ("TGP", "Pressure", "bar", "kPa", tgp,
+             f"{tgp:.2f} bar = {tgp*100:.0f} kPa | {tgp*10197.2:,.0f} mmH2O"),
+            ("HBT", "Temperature", "°C", "°F", hbt,
+             f"{hbt:.0f} °C = {hbt*1.8+32:.0f} °F | {hbt+273.15:.0f} K"),
+            ("HM Temp", "Temperature", "°C", "K", hmt,
+             f"{hmt:.0f} °C = {hmt*1.8+32:.0f} °F | {hmt+273.15:.0f} K"),
+            ("RAFT", "Temperature", "°C", "°F", v.get("r01") or 0.0,
+             f"{eng.fmt_num(v.get('r01'), 0)} °C = {eng.fmt_num((v.get('r01')*1.8+32) if v.get('r01') else None, 0)} °F"),
+            ("HM Out", "Mass Flow", "t/day", "ST/day", r["hm_day"],
+             f"{r['hm_day']:,.0f} t/d = {r['hm_day']*1.10231:,.0f} ST/d | {r['hm_hr']:.1f} t/h"),
+            ("PCI Inj", "Mass Flow", "kg/hr", "lb/hr", r["pci"]["wet_kg_hr"],
+             f"{r['pci']['wet_kg_hr']:,.0f} kg/h = {r['pci']['wet_kg_hr']*2.20462:,.0f} lb/h | {r['pci']['wet_t_day']:.1f} t/d"),
+            ("Cold Blast", "Vol. Flow", "m³/hr", "CFM", cb,
+             f"{cb:,.0f} Nm³/h = {cb*0.588578:,.0f} SCFM"),
+            ("Work. Vol", "Volume", "m³", "ft³", wv,
+             f"{wv:.0f} m³ = {wv*35.3147:,.0f} ft³"),
+            ("Tuyere Vel", "Velocity", "m/s", "km/hr", v.get("r49") or 0.0,
+             f"{eng.fmt_num(v.get('r49'), 1)} m/s = {eng.fmt_num((v.get('r49')*3.6) if v.get('r49') else None, 0)} km/h"),
+            ("Cp Coke", "Specific Heat", "kcal/(kg·°C)", "kJ/(kg·K)", cpc,
+             f"{cpc:.2f} kcal/kg°C = {cpc*4.184:.3f} kJ/kgK"),
+        ]
+        if self._blt_data is not None:
+            mu = self._blt_data.get("mu_g", 0.0)
+            items.append((
+                "BFG Visc", "Viscosity", "Pa·s", "P (poise)", mu,
+                f"{mu:.3e} Pa·s = {mu*1e6:.2f} µPa·s | {mu*10:.3e} P"
+            ))
+
+        self._uc_live_host.clear_widgets()
+        for idx, (label, cat, fu, tu, raw_v, summary) in enumerate(items):
+            rbg = eng.C_CARD if idx % 2 == 0 else eng.C_ZEBRA
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(2))
+            row.add_widget(WrapLabel(label, fg_hex=eng.C_NAVY, bg_hex=rbg, font_sp=9.8, bold=True,
+                                     size_hint_x=0.22, pad_x=2, min_h=28))
+            row.add_widget(WrapLabel(summary, fg_hex=eng.C_TEXT, bg_hex=rbg, font_sp=9.4,
+                                     size_hint_x=0.63, pad_x=3, min_h=28))
+            row.add_widget(
+                FlatButton("SEND", bg_hex=eng.C_BLUE, font_sp=9.2, height_dp=28,
+                           size_hint_x=0.15,
+                           on_press_cb=lambda c=cat, f=fu, t=tu, val=raw_v: self._send_live_to_conv(c, f, t, val))
+            )
+            self._uc_live_host.add_widget(row)
+
+
+    # ==========================================================================
+    # TAB 8: ENGINEERING SOLVERS LAB (SOLVERS 2 TO 6 — INVERSE & SHIFT TOOLS)
+    # ==========================================================================
+    def _build_tab8_solvers(self, screen):
+        wrap = BgBox(orientation="vertical", bg_hex=eng.C_BG)
+        screen.add_widget(wrap)
+
+        self._sv_active_sub = "blt_tune"
+        self._sv_sub_btns = {}
+        self._sv_inited = False
+        self._sv_blt_cands = []
+        self._sv_blt_drift_txt = ""
+        self._sv_tlock_res = None
+        self._sv_avg_last = None
+
+        sub_bar = BgGrid(
+            cols=5,
+            bg_hex="#DCE6F1",
+            size_hint_y=None,
+            height=dp(34),
+            padding=(dp(2), dp(2)),
+            spacing=dp(2),
+        )
+        for sid, label in (
+            ("blt_tune", "BLT Tune"),
+            ("tlock",    "Tgt-Lock"),
+            ("backcalc", "BackCalc"),
+            ("stopwav",  "Stop/Wav"),
+            ("tuyavg",   "Tuy/Avg"),
+        ):
+            btn = FlatButton(
+                label, bg_hex="#DCE6F1", fg_hex=eng.C_NAVY, font_sp=9.0, height_dp=30,
+                on_press_cb=lambda k=sid: self._select_solvers_subtab(k),
+            )
+            sub_bar.add_widget(btn)
+            self._sv_sub_btns[sid] = btn
+        wrap.add_widget(sub_bar)
+
+        self.sv_sm = ScreenManager(transition=NoTransition())
+        self.sv_screens = {}
+        for sid in ("blt_tune", "tlock", "backcalc", "stopwav", "tuyavg"):
+            scr = Screen(name=sid)
+            self.sv_sm.add_widget(scr)
+            self.sv_screens[sid] = scr
+        wrap.add_widget(self.sv_sm)
+
+        self._build_solver_s2_blt(self.sv_screens["blt_tune"])
+        self._build_solver_s3_tlock(self.sv_screens["tlock"])
+        self._build_solver_s4_backcalc(self.sv_screens["backcalc"])
+        self._build_solver_s5_stopwav(self.sv_screens["stopwav"])
+        self._build_solver_s6_tuyavg(self.sv_screens["tuyavg"])
+
+        self._select_solvers_subtab("blt_tune", sync_now=False)
+
+    def _select_solvers_subtab(self, sub_id, sync_now=True):
+        self._sv_active_sub = sub_id
+        self.sv_sm.current = sub_id
+        for sid, btn in self._sv_sub_btns.items():
+            btn.set_style(
+                bg_hex=eng.C_PURPLE if sid == sub_id else "#DCE6F1",
+                fg_hex="#FFFFFF" if sid == sub_id else eng.C_NAVY,
+            )
+        if sync_now and not self._sv_inited:
+            self._sync_solvers_from_live(silent=True)
+
+    def _on_enter_solvers_tab(self):
+        if not self._sv_inited:
+            self._sync_solvers_from_live(silent=True)
+
+    def _sync_solvers_from_live(self, silent=False):
+        """Populate default solver inputs from current live Burden, Ops 52 & BLT state."""
+        cfg = self._last_cfg or self._collect_state()
+        r = self._last_burden or eng.compute_burden(cfg)
+        bf52 = self._last_bf52 or eng.compute_bf52(cfg, r)
+        v = bf52.get("vals", {})
+        p = cfg["params"]
+        bl = cfg["blast"]
+
+        self._sv3_raft_in.text = eng.fmt_num(v.get("r01"), 0, "2050")
+        self._sv3_bgv_in.text = eng.fmt_num(v.get("r03"), 3, "2.950")
+        self._sv3_pci_in.text = f"{eng.safe_float(cfg['meta'].get('pci_rate_kg_thm'), 155.0):.1f}"
+        self._sv3_hbt_in.text = f"{eng.safe_float(bl.get('hbt_c'), 1050.0):.0f}"
+
+        ch_day = eng.safe_float(cfg["meta"].get("charge_rate_hr"), 7.0) * 24.0
+        self._sv4_hm_in.text = f"{r['hm_day']:.0f}"
+        self._sv4_chg_in.text = f"{ch_day:.0f}"
+        self._sv4_cao_in.text = f"{r['cao_pct']:.2f}"
+        self._sv4_sio2_in.text = f"{r['sio2_pct']:.2f}"
+        self._sv4_mgo_in.text = f"{r['mgo_pct']:.2f}"
+        self._sv4_al_in.text = f"{r['al2o3_pct']:.2f}"
+        self._sv4_si_in.text = f"{eng.safe_float(cfg['hm_targets'].get('si_pct'), 0.60):.2f}"
+
+        if not self.solver_vars["tuy_ring_spec"].get().strip():
+            n_t = int(round(eng.safe_float(p.get("num_tuyeres"), 18.0)))
+            d_t = int(round(eng.safe_float(p.get("tuyere_dia_mm"), 120.0)))
+            self.solver_vars["tuy_ring_spec"].set(f"{n_t}x{d_t}")
+
+        self._sv_inited = True
+        if not silent:
+            self._set_status("Synced solver inputs from live plant state", "#86EFAC", 2.4)
+
+    # ------------------------------------------------------------------
+    # Solver 2 UI: Reverse BLT Matrix Auto-Tuner + Multi-SL Drift Table
+    # ------------------------------------------------------------------
+    def _build_solver_s2_blt(self, screen):
+        self.sv_s2_scroll, parent = make_scroll_container()
+        screen.add_widget(self.sv_s2_scroll)
+
+        c1 = Card("2A. REVERSE BLT MATRIX AUTO-TUNER (TARGET O/C -> RINGS)", header_bg=eng.C_NAVY)
+        parent.add_widget(c1)
+
+        g1 = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g1.bind(minimum_height=g1.setter("height"))
+        self._sv2_ctr_in = self.solver_vars["blt_ctr_oc"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv2_mid_in = self.solver_vars["blt_mid_oc"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv2_wal_in = self.solver_vars["blt_wal_oc"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv2_crot_in = self.solver_vars["blt_coke_rots"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv2_frot_in = self.solver_vars["blt_fer_rots"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv2_mode_spn = self.solver_vars["blt_tune_mode"].bind_spinner(
+            StyledSpinner(text=self.solver_vars["blt_tune_mode"].get(), values=("Both", "Coke Only", "Ferrous Only"), height_dp=30, font_sp=10.5)
+        )
+
+        for lbl, w in (
+            ("Target Ctr O/C", self._sv2_ctr_in),
+            ("Target Mid O/C", self._sv2_mid_in),
+            ("Target Wal O/C", self._sv2_wal_in),
+            ("Tune Mode",      self._sv2_mode_spn),
+            ("Coke Tot Rots",  self._sv2_crot_in),
+            ("Fer Tot Rots",   self._sv2_frot_in),
+        ):
+            g1.add_widget(WrapLabel(lbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+            g1.add_widget(w)
+        c1.body.add_widget(g1)
+
+        c1.body.add_widget(
+            FlatButton(
+                "AUTO-TUNE TOP 3 BLT MATRICES", bg_hex=eng.C_GREEN, font_sp=11, height_dp=36,
+                on_press_cb=self._run_solver2_tune,
+            )
+        )
+
+        self._sv2_out_lbl = WrapLabel(
+            "Enter target Center / Middle / Wall O/C and tap AUTO-TUNE.\n"
+            "Uses true repose + coke-push + rolling physics and verifies Top 3 matrices.",
+            fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=10, pad_x=6, pad_y=5, min_h=56, monospace=True,
+        )
+        c1.body.add_widget(self._sv2_out_lbl)
+
+        ap_row = GridLayout(cols=3, size_hint_y=None, height=dp(32), spacing=dp(4))
+        for idx in range(3):
+            ap_row.add_widget(
+                FlatButton(
+                    f"APPLY #{idx+1}", bg_hex=eng.C_BLUE if idx == 0 else eng.C_SLATE,
+                    font_sp=10.5, height_dp=32,
+                    on_press_cb=lambda k=idx: self._apply_solver2_candidate(k),
+                )
+            )
+        c1.body.add_widget(ap_row)
+
+        c2 = Card("2B. MULTI-STOCKLINE DRIFT & ASC CHEAT SHEET", header_bg=eng.C_PURPLE)
+        parent.add_widget(c2)
+
+        r_sl = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        r_sl.add_widget(WrapLabel("SLs (m):", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.22, min_h=30))
+        self._sv2_sllist_in = self.solver_vars["blt_sl_list"].bind_input(
+            StyledInput(halign="left", height_dp=30, font_sp=11, size_hint_x=0.78)
+        )
+        r_sl.add_widget(self._sv2_sllist_in)
+        c2.body.add_widget(r_sl)
+
+        dr_btns = GridLayout(cols=2, size_hint_y=None, height=dp(34), spacing=dp(4))
+        dr_btns.add_widget(
+            FlatButton("BUILD DRIFT TABLE", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
+                       on_press_cb=self._run_solver2_drift_table)
+        )
+        dr_btns.add_widget(
+            FlatButton("COPY CHEAT SHEET", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=34,
+                       on_press_cb=lambda: self._copy_text(self._sv_blt_drift_txt or self._sv2_drift_lbl.text))
+        )
+        c2.body.add_widget(dr_btns)
+
+        self._sv2_drift_lbl = WrapLabel(
+            "Tap BUILD DRIFT TABLE to compute outer-ring ASC trims across all stocklines.",
+            fg_hex=eng.C_TEXT, bg_hex=eng.C_ZEBRA,
+            font_sp=10, pad_x=5, pad_y=5, min_h=54, monospace=True,
+        )
+        c2.body.add_widget(self._sv2_drift_lbl)
+
+    def _run_solver2_tune(self):
+        def _work():
+            cfg = self._collect_state()
+            br = eng.compute_burden(cfg)
+            try:
+                res = eng.solve_blt_reverse_matrix(
+                    cfg, br,
+                    target_ctr_oc=eng.safe_float(self._sv2_ctr_in.text, 2.2),
+                    target_mid_oc=eng.safe_float(self._sv2_mid_in.text, 4.6),
+                    target_wal_oc=eng.safe_float(self._sv2_wal_in.text, 4.2),
+                    target_coke_rots=eng.safe_float(self._sv2_crot_in.text, 0.0),
+                    target_fer_rots=eng.safe_float(self._sv2_frot_in.text, 0.0),
+                    tune_mode=self._sv2_mode_spn.text,
+                )
+                self._sv_blt_cands = res["candidates"]
+                tc, tm, tw = res["targets"]
+                lines = [f"Target O/C: {tc:.2f}/{tm:.2f}/{tw:.2f} (Mean {res['mean_oc']:.2f})"]
+                for c in res["candidates"]:
+                    oc = c["oc"]
+                    gs = c["gas_pct"]
+                    wl = " WALL!" if c["wall_hit"] else ""
+                    lines.append("-" * 36)
+                    lines.append(f"#{c['rank']} {c['label']} (Err {c['err_pct']:.1f}%){wl}")
+                    lines.append(f"  O/C: {oc[0]:.2f} / {oc[1]:.2f} / {oc[2]:.2f} | Gas: {gs[0]:.0f}/{gs[1]:.0f}/{gs[2]:.0f}%")
+                    lines.append(f"  C: {c['coke_chart']}")
+                    lines.append(f"  F: {c['fer_chart']}")
+                self._sv2_out_lbl.text = "\n".join(lines)
+                self._set_status(f"BLT Auto-Tuner finished (best err {res['candidates'][0]['err_pct']:.1f}%)", "#86EFAC", 3.0)
+            except Exception as exc:
+                self.show_error("BLT Auto-Tuner Error", str(exc))
+
+        self._run_busy("BLT Auto-Tuner", "Optimizing & verifying Top 3 BLT matrices...", _work)
+
+    def _apply_solver2_candidate(self, idx):
+        if idx >= len(self._sv_blt_cands):
+            self.show_error("No Matrix", "Run AUTO-TUNE first to generate candidate matrices.")
+            return
+        cand = self._sv_blt_cands[idx]
+        self._updating = True
+        self.blt_vars["coke_chart"].set(cand["coke_chart"], notify=False)
+        self.blt_vars["fer_chart"].set(cand["fer_chart"], notify=False)
+        self._updating = False
+        self.run_blt_simulation(switch_to_charts=False)
+        self._set_status(f"Applied Matrix #{cand['rank']} ({cand['label']}) & re-ran BLT!", "#86EFAC", 3.4)
+
+    def _run_solver2_drift_table(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        try:
+            sl_nums = [float(x.strip()) for x in self._sv2_sllist_in.text.replace(";", ",").split(",") if x.strip()]
+            res = eng.compute_multi_stockline_drift_table(cfg, br, sl_list=sl_nums)
+            lines = [
+                f"Outer Fer: {res['outer_fer_ang']:.0f}d -> Target R={res['target_r_f']:.2f}m (Wall {res['r_throat']:.2f}m)",
+                f"{'SL(m)':<6}{'FerR':<6}{'CkR':<6}{'ASC':<6}{'Trim':<7}{'St'}",
+                "-" * 36,
+            ]
+            for row in res["rows"]:
+                mk = "*" if row["is_base"] else " "
+                st = "HIT!" if row["wall_hit"] else ("BASE" if row["is_base"] else "OK")
+                lines.append(
+                    f"{row['op_sl']:4.1f}{mk} {row['fer_drop_r']:4.2f}  {row['coke_drop_r']:4.2f}  "
+                    f"{row['asc_angle']:4.1f}  {row['asc_trim']:+5.1f}d {st}"
+                )
+            txt = "\n".join(lines)
+            self._sv_blt_drift_txt = txt
+            self._sv2_drift_lbl.text = txt
+            self._set_status("Built Multi-Stockline Drift Cheat Sheet", "#C4B5FD", 2.5)
+        except Exception as exc:
+            self.show_error("Drift Table Error", str(exc))
+
+    # ------------------------------------------------------------------
+    # Solver 3 UI: Coupled "Target-Lock" Blast & Fuel Solver
+    # ------------------------------------------------------------------
+    def _build_solver_s3_tlock(self, screen):
+        self.sv_s3_scroll, parent = make_scroll_container()
+        screen.add_widget(self.sv_s3_scroll)
+
+        c1 = Card("3. COUPLED TARGET-LOCK BLAST & FUEL SOLVER", header_bg=eng.C_NAVY)
+        parent.add_widget(c1)
+
+        m_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        m_row.add_widget(WrapLabel("Lock Mode:", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.30, min_h=30))
+        self._sv3_mode_spn = self.solver_vars["tlock_mode"].bind_spinner(
+            StyledSpinner(
+                text=self.solver_vars["tlock_mode"].get(),
+                values=("RAFT+BGV (O2+Wind)", "RAFT+BGV (Stm+Wind)", "RAFT Only (O2 Flow)", "RAFT Only (Steam)"),
+                height_dp=32, font_sp=10.5, size_hint_x=0.70,
+            )
+        )
+        m_row.add_widget(self._sv3_mode_spn)
+        c1.body.add_widget(m_row)
+
+        g = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g.bind(minimum_height=g.setter("height"))
+        self._sv3_raft_in = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv3_raft_in.text = "2050"
+        self._sv3_bgv_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv3_bgv_in.text  = "2.950"
+        self._sv3_pci_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv3_pci_in.text  = "180.0"
+        self._sv3_hbt_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv3_hbt_in.text  = "1050"
+        self._sv3_rr_in   = self.solver_vars["tlock_coke_rr"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv3_hcr_in  = self.solver_vars["tlock_hbt_credit"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+
+        for lbl, w in (
+            ("Lock RAFT (C)",   self._sv3_raft_in),
+            ("Lock BGV(Th/m)",  self._sv3_bgv_in),
+            ("New PCI (kg/t)",  self._sv3_pci_in),
+            ("New HBT (C)",     self._sv3_hbt_in),
+            ("Coke RR (kg/kg)", self._sv3_rr_in),
+            ("HBT Crd (/10C)",  self._sv3_hcr_in),
+        ):
+            g.add_widget(WrapLabel(lbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+            g.add_widget(w)
+        c1.body.add_widget(g)
+
+        b_row = GridLayout(cols=2, size_hint_y=None, height=dp(36), spacing=dp(4))
+        b_row.add_widget(
+            FlatButton("SYNC LIVE TARGETS", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=36,
+                       on_press_cb=lambda: self._sync_solvers_from_live(silent=False))
+        )
+        b_row.add_widget(
+            FlatButton("SOLVE COUPLED", bg_hex=eng.C_GREEN, font_sp=11, height_dp=36,
+                       on_press_cb=self._run_solver3_tlock)
+        )
+        c1.body.add_widget(b_row)
+
+        self._sv3_out_lbl = WrapLabel(
+            "Lock RAFT (and BGV), change PCI or HBT, and tap SOLVE COUPLED\n"
+            "to get exact simultaneous O2, Wind, Steam & Coke Batch trims.",
+            fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=10.2, pad_x=6, pad_y=5, min_h=90, monospace=True,
+        )
+        c1.body.add_widget(self._sv3_out_lbl)
+
+        ap_row = GridLayout(cols=2, size_hint_y=None, height=dp(36), spacing=dp(4))
+        ap_row.add_widget(
+            FlatButton("APPLY BLAST + PCI", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=36,
+                       on_press_cb=lambda: self._apply_solver3(include_coke=False))
+        )
+        ap_row.add_widget(
+            FlatButton("APPLY ALL (+COKE)", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36,
+                       on_press_cb=lambda: self._apply_solver3(include_coke=True))
+        )
+        c1.body.add_widget(ap_row)
+
+    def _run_solver3_tlock(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        bf52 = eng.compute_bf52(cfg, br)
+        try:
+            res = eng.solve_target_lock_blast(
+                cfg, br, bf52,
+                target_raft=eng.safe_float(self._sv3_raft_in.text, bf52["vals"].get("r01") or 2050.0),
+                target_bgv=eng.safe_float(self._sv3_bgv_in.text, bf52["vals"].get("r03") or 2.95),
+                new_pci_rate=eng.safe_float(self._sv3_pci_in.text, cfg["meta"]["pci_rate_kg_thm"]),
+                new_hbt_c=eng.safe_float(self._sv3_hbt_in.text, cfg["blast"]["hbt_c"]),
+                mode=self._sv3_mode_spn.text,
+                coke_rr=eng.safe_float(self._sv3_rr_in.text, 0.85),
+                hbt_coke_credit=eng.safe_float(self._sv3_hcr_in.text, 1.5),
+            )
+            self._sv_tlock_res = res
+            lv = res["levers"]
+            oc = res["outcomes"]
+            st = "EXACT LOCK" if res["converged"] else "CLAMPED"
+            lines = [
+                f"=== {res['mode']} [{st}] ===",
+                "REQUIRED LEVER CHANGES:",
+                f"Wind  : {lv['cold_blast'][0]:7.0f} -> {lv['cold_blast'][1]:7.0f} ({lv['cold_blast'][1]-lv['cold_blast'][0]:+.0f})",
+                f"O2    : {lv['o2_flow'][0]:7.0f} -> {lv['o2_flow'][1]:7.0f} ({lv['o2_flow'][1]-lv['o2_flow'][0]:+.0f})",
+                f"Steam : {lv['steam_tph'][0]:7.2f} -> {lv['steam_tph'][1]:7.2f} ({lv['steam_tph'][1]-lv['steam_tph'][0]:+.2f})",
+                f"PCI   : {lv['pci_rate'][0]:7.1f} -> {lv['pci_rate'][1]:7.1f} kg/t",
+                f"HBT   : {lv['hbt_c'][0]:7.0f} -> {lv['hbt_c'][1]:7.0f} C",
+                f"Coke  : {lv['coke_wet_ch'][0]:7.0f} -> {lv['coke_wet_ch'][1]:7.0f} ({lv['d_coke_wet_ch']:+.0f} kg/ch)",
+                "-" * 36,
+                "RESULTING STATE:",
+                f"RAFT  : {eng.fmt_num(oc['raft'][0],0)} -> {eng.fmt_num(oc['raft'][1],0)} C",
+                f"BGV   : {eng.fmt_num(oc['bgv'][0],3)} -> {eng.fmt_num(oc['bgv'][1],3)} Th/m",
+                f"O2Enr : {eng.fmt_num(oc['o2_enr'][0],2)} -> {eng.fmt_num(oc['o2_enr'][1],2)} %",
+                f"TuyV  : {eng.fmt_num(oc['tuy_vel'][0],1)} -> {eng.fmt_num(oc['tuy_vel'][1],1)} m/s",
+                f"Fuel  : {oc['fuel_rate'][0]:.1f} -> {oc['fuel_rate'][1]:.1f} kg/t (B2 {oc['b2'][1]:.3f})",
+            ]
+            for w in res["warnings"]:
+                lines.append(f"! {w}")
+            self._sv3_out_lbl.text = "\n".join(lines)
+            self._set_status("Solved Target-Lock Blast & Fuel balance", "#86EFAC", 2.8)
+        except Exception as exc:
+            self.show_error("Target-Lock Solver Error", str(exc))
+
+    def _apply_solver3(self, include_coke=True):
+        if not self._sv_tlock_res:
+            self.show_error("Solve First", "Tap SOLVE COUPLED before applying.")
+            return
+        target_cfg = copy.deepcopy(
+            self._sv_tlock_res["solved_cfg"] if include_coke else self._sv_tlock_res["solved_cfg_blast_only"]
+        )
+        def _do():
+            self._push_data_to_vars(target_cfg)
+            self.recalculate_all()
+            tag = "Blast + PCI + Coke trim" if include_coke else "Blast + PCI"
+            self._set_status(f"Applied Target-Lock ({tag}) to live tabs", "#86EFAC", 3.2)
+        self.show_confirm(
+            "Apply Target-Lock Solution",
+            "Update live Cold Blast, O2 Flow, Steam, HBT, PCI"
+            + (" & Met Coke batch" if include_coke else "")
+            + " with the solved values?",
+            _do,
+        )
+
+    # ------------------------------------------------------------------
+    # Solver 4 UI: Actual-vs.-Theoretical Back-Calculator
+    # ------------------------------------------------------------------
+    def _build_solver_s4_backcalc(self, screen):
+        self.sv_s4_scroll, parent = make_scroll_container()
+        screen.add_widget(self.sv_s4_scroll)
+
+        c1 = Card("4. ACTUAL-VS.-BURDEN BACK-CALCULATOR (ERROR FINDER)", header_bg=eng.C_NAVY)
+        parent.add_widget(c1)
+
+        g = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g.bind(minimum_height=g.setter("height"))
+        self._sv4_hm_in   = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_hm_in.text   = "2500"
+        self._sv4_chg_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_chg_in.text  = "168"
+        self._sv4_cao_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_cao_in.text  = "35.5"
+        self._sv4_sio2_in = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_sio2_in.text = "31.5"
+        self._sv4_mgo_in  = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_mgo_in.text  = "8.2"
+        self._sv4_al_in   = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_al_in.text   = "18.5"
+        self._sv4_si_in   = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv4_si_in.text   = "0.60"
+
+        for lbl, w in (
+            ("Actual HM (t/d)",  self._sv4_hm_in),
+            ("Actual Chg/day",   self._sv4_chg_in),
+            ("Act Slag CaO%",    self._sv4_cao_in),
+            ("Act Slag SiO2%",   self._sv4_sio2_in),
+            ("Act Slag MgO%",    self._sv4_mgo_in),
+            ("Act Slag Al2O3%",  self._sv4_al_in),
+            ("Actual HM Si%",    self._sv4_si_in),
+        ):
+            g.add_widget(WrapLabel(lbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+            g.add_widget(w)
+        c1.body.add_widget(g)
+
+        b_row = GridLayout(cols=2, size_hint_y=None, height=dp(36), spacing=dp(4))
+        b_row.add_widget(
+            FlatButton("LOAD THEORETICAL", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=36,
+                       on_press_cb=lambda: self._sync_solvers_from_live(silent=False))
+        )
+        b_row.add_widget(
+            FlatButton("FIND HIDDEN DRIFT", bg_hex=eng.C_GREEN, font_sp=11, height_dp=36,
+                       on_press_cb=self._run_solver4_backcalc)
+        )
+        c1.body.add_widget(b_row)
+
+        self._sv4_out_lbl = WrapLabel(
+            "Enter actual daily HM, charges & cast slag lab analysis, then tap FIND HIDDEN DRIFT\n"
+            "to invert Al2O3 slag volume, implied Fe yield & top weigh/assay drift suspects.",
+            fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=10.1, pad_x=6, pad_y=5, min_h=110, monospace=True,
+        )
+        c1.body.add_widget(self._sv4_out_lbl)
+
+    def _run_solver4_backcalc(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        try:
+            res = eng.solve_actual_vs_theoretical(
+                cfg, br,
+                actual_hm_t_day=eng.safe_float(self._sv4_hm_in.text, br["hm_day"]),
+                actual_charges_day=eng.safe_float(self._sv4_chg_in.text, cfg["meta"]["charge_rate_hr"] * 24.0),
+                act_cao=eng.safe_float(self._sv4_cao_in.text, br["cao_pct"]),
+                act_sio2=eng.safe_float(self._sv4_sio2_in.text, br["sio2_pct"]),
+                act_mgo=eng.safe_float(self._sv4_mgo_in.text, br["mgo_pct"]),
+                act_al2o3=eng.safe_float(self._sv4_al_in.text, br["al2o3_pct"]),
+                act_hm_si=eng.safe_float(self._sv4_si_in.text, cfg["hm_targets"]["si_pct"]),
+            )
+            lines = [
+                "=== RECONCILIATION AUDIT ===",
+                f"HM/Chg : {res['act_hm_ch']:.2f}t vs Theo {res['theo_hm_ch']:.2f}t ({res['scale_drift_pct']:+.1f}%)",
+                f"Fe Yld : {res['implied_fe_y']:.2f}% (Model {res['base_fe_y']:.2f}%)",
+                f"Fe Gap : {res['fe_loss_kg_ch']:+.0f} kg Fe/ch (dust/scale)",
+                f"Slag B2: {res['act_b2']:.3f} vs Theo {res['theo_b2']:.3f} ({res['dy_b2']:+.3f})",
+                f"Al2O3 Tracer Slag: {res['est_slag_vol']:.0f} vs {res['theo_slag_vol']:.0f} kg/t",
+                f"Multi-Factor Fit : {res['fit_pct']:.1f}% explained",
+                "-" * 36,
+                "RANKED HIDDEN DRIFT SUSPECTS:",
+            ]
+            for i, s in enumerate(res["suspects"], start=1):
+                lines.append(f"{i}. {s['name'][:21]:<21} ({s['explain_pct']:2.0f}%)")
+                lines.append(f"   Solo: {s['single_delta']:+6.2f} | Joint: {s['joint_delta']:+6.2f} {s['unit']}")
+            self._sv4_out_lbl.text = "\n".join(lines)
+            self._set_status(f"Back-Calc done (top suspect: {res['suspects'][0]['name']})", "#86EFAC", 3.2)
+        except Exception as exc:
+            self.show_error("Back-Calc Error", str(exc))
+
+    # ------------------------------------------------------------------
+    # Solver 5 UI: Shutdown/Water-Leak Recovery & Burden-Wave Clock
+    # ------------------------------------------------------------------
+    def _build_solver_s5_stopwav(self, screen):
+        self.sv_s5_scroll, parent = make_scroll_container()
+        screen.add_widget(self.sv_s5_scroll)
+
+        c1 = Card("5A. SHUTDOWN / WATER-LEAK RECOVERY PLANNER", header_bg=eng.C_NAVY)
+        parent.add_widget(c1)
+
+        m_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        m_row.add_widget(WrapLabel("Event Type:", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.32, min_h=30))
+        self._sv5_mode_spn = self.solver_vars["stop_mode"].bind_spinner(
+            StyledSpinner(
+                text=self.solver_vars["stop_mode"].get(), values=("Planned Stop", "Water Leak / Chill"),
+                height_dp=32, font_sp=11, size_hint_x=0.68,
+            )
+        )
+        m_row.add_widget(self._sv5_mode_spn)
+        c1.body.add_widget(m_row)
+
+        g1 = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g1.bind(minimum_height=g1.setter("height"))
+        self._sv5_dur_in  = self.solver_vars["stop_dur_hr"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv5_step_in = self.solver_vars["stop_step_charges"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv5_lpm_in  = self.solver_vars["stop_leak_lpm"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv5_lmin_in = self.solver_vars["stop_leak_min"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        for lbl, w in (
+            ("Stop Dur (hr)",  self._sv5_dur_in),
+            ("Step Charges",   self._sv5_step_in),
+            ("Leak (L/min)",   self._sv5_lpm_in),
+            ("Leak Dur (min)", self._sv5_lmin_in),
+        ):
+            g1.add_widget(WrapLabel(lbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+            g1.add_widget(w)
+        c1.body.add_widget(g1)
+
+        c1.body.add_widget(
+            FlatButton("CALCULATE RECOVERY PLAN", bg_hex=eng.C_GREEN, font_sp=11, height_dp=36,
+                       on_press_cb=self._run_solver5_stop)
+        )
+
+        self._sv5_stop_lbl = WrapLabel(
+            "Calculates coke blank tonnes, ash-flux (Dol+LS), lightened step-up charges & wind ramp.",
+            fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=10.0, pad_x=6, pad_y=5, min_h=88, monospace=True,
+        )
+        c1.body.add_widget(self._sv5_stop_lbl)
+
+        c2 = Card("5B. BURDEN-CHANGE WAVE ARRIVAL CLOCK", header_bg=eng.C_PURPLE)
+        parent.add_widget(c2)
+
+        g2 = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g2.bind(minimum_height=g2.setter("height"))
+        self._sv5_time_in = StyledInput(halign="center", height_dp=30, font_sp=11.5)
+        self._sv5_time_in.text = datetime.datetime.now().strftime("%H:%M")
+        self._sv5_cchg_in = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv5_cchg_in.text = "100"
+        self._sv5_cnow_in = StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True); self._sv5_cnow_in.text = "100"
+        self._sv5_cast_in = self.solver_vars["wave_casts_day"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        for lbl, w in (
+            ("Chg Time HH:MM", self._sv5_time_in),
+            ("Casts / Day",    self._sv5_cast_in),
+            ("Change Chg #",   self._sv5_cchg_in),
+            ("Current Chg #",  self._sv5_cnow_in),
+        ):
+            g2.add_widget(WrapLabel(lbl, fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+            g2.add_widget(w)
+        c2.body.add_widget(g2)
+
+        w_btns = GridLayout(cols=2, size_hint_y=None, height=dp(34), spacing=dp(4))
+        w_btns.add_widget(
+            FlatButton("SET TIME NOW", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=34,
+                       on_press_cb=lambda: setattr(self._sv5_time_in, "text", datetime.datetime.now().strftime("%H:%M")))
+        )
+        w_btns.add_widget(
+            FlatButton("CALC WAVE CLOCK", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
+                       on_press_cb=self._run_solver5_wave)
+        )
+        c2.body.add_widget(w_btns)
+
+        self._sv5_wave_lbl = WrapLabel(
+            "Predicts exact clock time, charge # and cast offset when your burden change hits the hearth.",
+            fg_hex=eng.C_TEXT, bg_hex=eng.C_ZEBRA,
+            font_sp=10.0, pad_x=5, pad_y=5, min_h=72, monospace=True,
+        )
+        c2.body.add_widget(self._sv5_wave_lbl)
+
+    def _run_solver5_stop(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        try:
+            res = eng.solve_shutdown_recovery(
+                cfg, br,
+                mode=self._sv5_mode_spn.text,
+                duration_hr=eng.safe_float(self._sv5_dur_in.text, 8.0),
+                water_leak_lpm=eng.safe_float(self._sv5_lpm_in.text, 25.0),
+                leak_duration_min=eng.safe_float(self._sv5_lmin_in.text, 30.0),
+                light_charges=int(round(eng.safe_float(self._sv5_step_in.text, 6))),
+            )
+            lines = [
+                res["headline"],
+                f"Ash Flux: Dol +{res['extra_dol_kg']:.0f} kg | LS +{res['extra_ls_kg']:.0f} kg",
+                "-" * 36,
+                "STEP-UP METALLIC SCHEDULE:",
+                f"{'Chg':<4}{'Met%':<6}{'Met(kg)':>9}{'Ck(kg)':>8}{'O/C':>6}",
+            ]
+            for st in res["steps"]:
+                lines.append(f"#{st['step']:<3}{st['met_pct']:5.1f}%{st['met_kg']:9.0f}{st['coke_kg']:8.0f}{st['oc']:6.2f}")
+            lines.append("-" * 36)
+            lines.append("RECOVERY WIND RAMP:")
+            for t_s, desc in res["ramp"]:
+                lines.append(f"{t_s}: {desc}")
+            self._sv5_stop_lbl.text = "\n".join(lines)
+            self._set_status("Generated Shutdown / Recovery Charge Schedule", "#86EFAC", 2.8)
+        except Exception as exc:
+            self.show_error("Recovery Planner Error", str(exc))
+
+    def _run_solver5_wave(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        try:
+            res = eng.solve_burden_wave_clock(
+                cfg, br,
+                start_time_hhmm=self._sv5_time_in.text,
+                change_charge_no=eng.safe_float(self._sv5_cchg_in.text, 100),
+                current_charge_no=eng.safe_float(self._sv5_cnow_in.text, 100),
+                casts_per_day=eng.safe_float(self._sv5_cast_in.text, 10.0),
+            )
+            lines = [
+                f"Res Time: {res['res_hr']:.2f} hr ({res['chg_to_tuy']:.1f} chg @ {res['ch_hr']:.1f} ch/h)",
+                "-" * 36,
+            ]
+            for m in res["milestones"]:
+                lines.append(f"{m['stage']}")
+                lines.append(
+                    f"  @ {m['clock_str']} | Chg#{m['at_charge']} | +{m['cast_offset']:.1f} casts ({m['status']})"
+                )
+            self._sv5_wave_lbl.text = "\n".join(lines)
+            self._set_status("Calculated Burden-Wave Arrival Clock", "#C4B5FD", 2.5)
+        except Exception as exc:
+            self.show_error("Wave Clock Error", str(exc))
+
+    # ------------------------------------------------------------------
+    # Solver 6 UI: Uneven Tuyere Ring + PCI m-Factor & Shift Averager
+    # ------------------------------------------------------------------
+    def _build_solver_s6_tuyavg(self, screen):
+        self.sv_s6_scroll, parent = make_scroll_container()
+        screen.add_widget(self.sv_s6_scroll)
+
+        c1 = Card("6A. UNEVEN TUYERE RING, RACEWAY DR & PCI m-FACTOR", header_bg=eng.C_NAVY)
+        parent.add_widget(c1)
+
+        r_spec = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        r_spec.add_widget(WrapLabel("Ring Spec:", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.26, min_h=30))
+        self._sv6_ring_in = self.solver_vars["tuy_ring_spec"].bind_input(
+            StyledInput(
+                halign="left", height_dp=30, font_sp=11.5, size_hint_x=0.74,
+                hint_text="e.g. 16x120, 1x110, 1x0 (0=plugged)",
+            )
+        )
+        r_spec.add_widget(self._sv6_ring_in)
+        c1.body.add_widget(r_spec)
+
+        g1 = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
+        g1.bind(minimum_height=g1.setter("height"))
+        self._sv6_vm_in = self.solver_vars["tuy_pci_vm"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        self._sv6_ck_in = self.solver_vars["tuy_coke_size"].bind_input(StyledInput(halign="right", height_dp=30, font_sp=11.5, numeric=True))
+        g1.add_widget(WrapLabel("PCI Coal VM%", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+        g1.add_widget(self._sv6_vm_in)
+        g1.add_widget(WrapLabel("Coke Size mm", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, pad_x=2, min_h=28))
+        g1.add_widget(self._sv6_ck_in)
+        c1.body.add_widget(g1)
+
+        t_btns = GridLayout(cols=2, size_hint_y=None, height=dp(34), spacing=dp(4))
+        t_btns.add_widget(
+            FlatButton("USE LIVE RING", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=34,
+                       on_press_cb=self._sv6_fill_live_ring)
+        )
+        t_btns.add_widget(
+            FlatButton("SOLVE TUYERES & m", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=34,
+                       on_press_cb=self._run_solver6_tuyeres)
+        )
+        c1.body.add_widget(t_btns)
+
+        self._sv6_tuy_lbl = WrapLabel(
+            "Enter uneven tuyeres (e.g. '16x120, 1x110, 1x0') to compute blast velocity,\n"
+            "kinetic energy, raceway depth DR, PCI overload & stoichiometric m-factor.",
+            fg_hex=eng.C_NAVY, bg_hex=eng.C_ACCENT,
+            font_sp=10.0, pad_x=6, pad_y=5, min_h=88, monospace=True,
+        )
+        c1.body.add_widget(self._sv6_tuy_lbl)
+
+        c2 = Card("6B. SHIFT HEAT-LOAD & CAST WEIGHTED AVERAGER", header_bg=eng.C_PURPLE)
+        parent.add_widget(c2)
+
+        am_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
+        am_row.add_widget(WrapLabel("Log Type:", fg_hex=eng.C_TEXT, font_sp=10.5, bold=True, size_hint_x=0.26, min_h=30))
+        self._sv6_avg_spn = self.solver_vars["avg_mode"].bind_spinner(
+            StyledSpinner(
+                text=self.solver_vars["avg_mode"].get(),
+                values=("Heat Load (GJ/hr)", "Cast Lab (Weighted)"),
+                height_dp=32, font_sp=10.5, size_hint_x=0.74,
+            )
+        )
+        self._sv6_avg_spn.bind(text=self._on_sv6_avg_mode_change)
+        am_row.add_widget(self._sv6_avg_spn)
+        c2.body.add_widget(am_row)
+
+        self._sv6_avg_hint = WrapLabel(
+            "Paste rows: [Hour] Total  BoshBelly  Effective  (space/comma/tab separated)",
+            fg_hex=eng.C_MUTED, font_sp=9.5, pad_x=2, min_h=18,
+        )
+        c2.body.add_widget(self._sv6_avg_hint)
+
+        self._sv6_avg_in = self.solver_vars["avg_log_text"].bind_input(
+            StyledInput(multiline=True, height_dp=108, halign="left", font_sp=10.5)
+        )
+        c2.body.add_widget(self._sv6_avg_in)
+
+        ab_row = GridLayout(cols=4, size_hint_y=None, height=dp(34), spacing=dp(3))
+        ab_row.add_widget(
+            FlatButton("SAMPLE", bg_hex=eng.C_SLATE, font_sp=9.8, height_dp=34,
+                       on_press_cb=self._sv6_load_sample_log)
+        )
+        ab_row.add_widget(
+            FlatButton("COMPUTE", bg_hex=eng.C_GREEN, font_sp=9.8, height_dp=34,
+                       on_press_cb=self._run_solver6_avg)
+        )
+        ab_row.add_widget(
+            FlatButton("COPY", bg_hex=eng.C_BLUE, font_sp=9.8, height_dp=34,
+                       on_press_cb=lambda: self._copy_text(self._sv6_avg_lbl.text))
+        )
+        ab_row.add_widget(
+            FlatButton("PUSH->T1", bg_hex=eng.C_PURPLE, font_sp=9.8, height_dp=34,
+                       on_press_cb=self._sv6_push_cast_to_tab1)
+        )
+        c2.body.add_widget(ab_row)
+
+        self._sv6_avg_lbl = WrapLabel(
+            "Tap COMPUTE for shift averages, min/max, spike alerts & weighted cast stats.",
+            fg_hex=eng.C_TEXT, bg_hex=eng.C_ZEBRA,
+            font_sp=10.0, pad_x=5, pad_y=5, min_h=66, monospace=True,
+        )
+        c2.body.add_widget(self._sv6_avg_lbl)
+
+    def _sv6_fill_live_ring(self):
+        p = (self._last_cfg or self._collect_state())["params"]
+        n_t = int(round(eng.safe_float(p.get("num_tuyeres"), 18.0)))
+        d_t = int(round(eng.safe_float(p.get("tuyere_dia_mm"), 120.0)))
+        self._sv6_ring_in.text = f"{n_t}x{d_t}"
+        self._run_solver6_tuyeres()
+
+    def _run_solver6_tuyeres(self):
+        cfg = self._collect_state()
+        br = eng.compute_burden(cfg)
+        bf52 = eng.compute_bf52(cfg, br)
+        try:
+            res = eng.solve_uneven_tuyeres(
+                cfg, br, bf52,
+                tuyere_spec_str=self._sv6_ring_in.text,
+                pci_vm_pct=eng.safe_float(self._sv6_vm_in.text, 32.0),
+                coke_size_mm=eng.safe_float(self._sv6_ck_in.text, 45.0),
+            )
+            lines = [
+                f"Open: {res['open_tuy']}/{res['total_tuy']} (Plugged: {res['plugged_tuy']})",
+                f"Vel : {res['v_exit']:.1f} m/s (Nom {res['v_nominal']:.1f}, {res['v_delta_pct']:+.1f}%)",
+                f"KE  : {res['ke_avg']:.1f} kJ/s | DR: {res['dr_avg']:.2f} m (HR {res['hearth_r']:.2f}m)",
+                f"PCI : {res['pci_per_tuy']:.1f} kg/h/tuy ({res['pci_overload_pct']:+.1f}% load)",
+                "-" * 36,
+                f"PCI m-Factor : {res['m_factor']:.2f} | O2/C: {res['o2_c_ratio']:.2f} Nm3/kg",
+                f"PCI Burnout  : {res['burnout_pct']:.1f}% | Char: {res['unburnt_char_thm']:.1f} kg/t",
+                f"Status: {res['char_verdict']}",
+                "-" * 36,
+                f"{'Grp':<8}{'Vel':>6}{'KE':>6}{'DR(m)':>7}{'St'}",
+            ]
+            for g in res["groups"]:
+                gl = f"{g['count']}x{g['dia_mm']:.0f}"
+                lines.append(f"{gl:<8}{g['vel_ms']:6.1f}{g['ke_kjs']:6.0f}{g['dr_m']:7.2f} {g['status']}")
+            self._sv6_tuy_lbl.text = "\n".join(lines)
+            self._set_status(f"Tuyeres solved: DR={res['dr_avg']:.2f}m, m={res['m_factor']:.2f}", "#86EFAC", 2.8)
+        except Exception as exc:
+            self.show_error("Tuyere Solver Error", str(exc))
+
+    def _on_sv6_avg_mode_change(self, _inst, mode):
+        if mode == "Heat Load (GJ/hr)":
+            self._sv6_avg_hint.text = "Paste rows: [Hour] Total  BoshBelly  Effective  (GJ/hr)"
+        else:
+            self._sv6_avg_hint.text = "Paste rows: [Cast] Tonnes  TempC  Si%  S%  [B2  MgO%]"
+        if not self._updating:
+            self._sv6_load_sample_log()
+
+    def _sv6_load_sample_log(self):
+        if self._sv6_avg_spn.text == "Heat Load (GJ/hr)":
+            self._sv6_avg_in.text = (
+                "06:00  42.1  18.2  35.0\n"
+                "07:00  43.8  19.0  36.1\n"
+                "08:00  45.2  19.8  37.4\n"
+                "09:00  44.0  18.9  36.5"
+            )
+        else:
+            self._sv6_avg_in.text = (
+                "C1  145  1485  0.58  0.032  1.15  8.1\n"
+                "C2  160  1495  0.64  0.029  1.17  8.0\n"
+                "C3  135  1478  0.55  0.036  1.13  7.9"
+            )
+
+    def _run_solver6_avg(self):
+        try:
+            res = eng.compute_weighted_shift_averages(self._sv6_avg_in.text, mode=self._sv6_avg_spn.text)
+            self._sv_avg_last = res
+            if res["mode"] == "Heat Load (GJ/hr)":
+                m, lo, hi = res["means"], res["mins"], res["maxs"]
+                lines = [
+                    f"=== HEAT LOAD ({res['count']} hrs) ===",
+                    f"Total     : {m['total']:6.2f} GJ/h [{lo['total']:.1f}-{hi['total']:.1f}]",
+                    f"Bosh&Belly: {m['bosh_belly']:6.2f} GJ/h ({res['bb_pct']:.1f}% of Tot)",
+                    f"Effective : {m['effective']:6.2f} GJ/h ({res['eff_pct']:.1f}% of Tot)",
+                    "Spikes    : " + (", ".join(res["flags"]) if res["flags"] else "None (Stable)"),
+                ]
+            else:
+                b2_s = eng.fmt_num(res["w_b2"], 3)
+                mg_s = eng.fmt_num(res["w_mgo"], 2)
+                lines = [
+                    f"=== WEIGHTED CASTS ({res['count']} | {res['total_tonnes']:,.0f} t) ===",
+                    f"Avg Cast  : {res['avg_cast_t']:.1f} t/cast",
+                    f"W-Temp    : {eng.fmt_num(res['w_temp'], 1)} C",
+                    f"W-Si / S  : {eng.fmt_num(res['w_si'], 3)}% / {eng.fmt_num(res['w_s'], 4)}%",
+                    f"W-B2 / MgO: {b2_s} / {mg_s}%",
+                    "Flags     : " + (" | ".join(res["flags"]) if res["flags"] else "All casts in spec"),
+                ]
+            self._sv6_avg_lbl.text = "\n".join(lines)
+            self._set_status("Computed shift weighted averages", "#86EFAC", 2.5)
+        except Exception as exc:
+            self.show_error("Averager Error", str(exc))
+
+    def _sv6_push_cast_to_tab1(self):
+        if not self._sv_avg_last or self._sv_avg_last.get("mode") != "Cast Lab (Weighted)":
+            self.show_error("Cast Mode Required", "Compute a 'Cast Lab (Weighted)' average first to push HM Temp/Si/S to Tab 1.")
+            return
+        res = self._sv_avg_last
+        self._updating = True
+        if res["w_temp"] is not None:
+            self.hm_vars["temp_c"].set(f"{res['w_temp']:.1f}", notify=False)
+        if res["w_si"] is not None:
+            self.hm_vars["si_pct"].set(f"{res['w_si']:.2f}", notify=False)
+        if res["w_s"] is not None:
+            self.hm_vars["s_pct"].set(f"{res['w_s']:.3f}", notify=False)
+        self._updating = False
+        self.recalculate_all()
+        self._set_status("Pushed weighted HM Temp, Si% & S% to Tab 1!", "#86EFAC", 3.0)
+
 
 if __name__ == "__main__":
-    BFMasterKivyApp().run()
+    try:
+        BFMasterKivyApp().run()
+    except Exception:
+        import traceback
+        try:
+            _log_p = os.path.join(os.path.dirname(os.path.realpath(__file__)), "bf_crash_log.txt")
+            with open(_log_p, "w", encoding="utf-8") as _fh:
+                _fh.write(traceback.format_exc())
+        except Exception:
+            pass
+        raise
