@@ -1,7 +1,7 @@
 # engine.py — Part 1 of 4 (Core Config, Android Storage, Burden & Flux Solver)
 """
-Blast Furnace RML#6 - Unified Master Engineering Suite v3.0 (Android APK Engine)
-Pure Python + NumPy + Matplotlib (Agg) backend with zero Tkinter dependencies.
+Blast Furnace - Unified Master Engineering Suite v3.0 (Android APK Engine)
+Pure Python + NumPy + Matplotlib (Agg) backend with zero Tkinter dependencies (Pydroid 3 & APK).
 """
 import copy
 import datetime
@@ -26,7 +26,10 @@ import matplotlib.gridspec as gridspec
 # ==============================================================================
 APP_VERSION = "3.0"
 G = 9.81  # Gravity (m/s^2)
-DEFAULT_CONFIG_FILENAME = "bf_rml6_unified_defaults.json"
+DEFAULT_CONFIG_FILENAME = "bf_master_unified_defaults.json"
+BACKUP_CONFIG_FILENAME = "bf_master_defaults_backup.json"
+SHIFT_LOG_JSON_FILENAME = "bf_shift_snapshots.json"
+SHIFT_LOG_CSV_FILENAME = "bf_shift_snapshots.csv"
 
 # Runtime app-private writable directory set by Kivy main.py on startup
 _ANDROID_DATA_DIR = None
@@ -42,6 +45,8 @@ BUNKER_ORDERS = [
     "Ore-Sinter-Pel",
 ]
 
+BLT_CHART_COUNT = 10
+
 CHART_NAMES = [
     "1. BLT Trajectories",
     "2. Drop & SL Drift",
@@ -51,16 +56,19 @@ CHART_NAMES = [
     "6. Radial O/C",
     "7. Radial Gas Flow",
     "8. Polar O/C Map",
-    "9. Rist Diagram",
-    "10. ABP Thermal Profile",
-    "11. Slag Window & Flux",
-    "12. Fuel & Carbon Split",
+    "9. Carbon Heap (Flat)",
+    "10. Iron Heap (Flat)",
+    "11. Rist Diagram",
+    "12. ABP Thermal Profile",
+    "13. Slag Window & Flux",
+    "14. Fuel & Carbon Split",
+    "15. Shift Trend Log",
 ]
 
 CHART_SHORT = [
-    "Traj", "DropR", "Mass", "Heap",
-    "Mix%", "O/C", "Gas", "Polar",
-    "Rist", "ABP", "Slag", "Carb",
+    "Traj", "DropR", "Mass", "Heap", "Mix%",
+    "O/C", "Gas", "Polar", "C-Flat", "Fe-Flat",
+    "Rist", "ABP", "Slag", "Carb", "Trend",
 ]
 
 PLOT_COLORS = {
@@ -149,13 +157,12 @@ C_ERR_BG  = "#FCE8E6"
 C_ERR_FG  = "#C5221F"
 
 # ==============================================================================
-# UNIFIED SINGLE-SOURCE-OF-TRUTH FACTORY DEFAULTS (RML#6 581 m3 BF)
+# UNIFIED SINGLE-SOURCE-OF-TRUTH FACTORY DEFAULTS (581 m3 BF)
 # ==============================================================================
 DEFAULT_DATA = {
-    "version": 3,
+    "version": 4,
     "meta": {
-        "plant_name": "RASHMI GROUP - BLAST FURNACE RML#6",
-        "charge_no": "A/22",
+        "plant_name": "BLAST FURNACE",
         "total_metallic_kg": 26000.0,
         "charge_rate_hr": 7.0,
         "pci_rate_kg_thm": 155.0,
@@ -231,6 +238,8 @@ DEFAULT_DATA = {
         "tuyere_dia_mm": 120.0,
         "semi_ch_batch": 2.0,
         "pi_val": 3.141593,
+        "blt_round_flat_pct": 4.4,
+        "blt_round_cycle_pct": 3.1,
         "fe_yield_pct": 98.48,
         "mn_rec_pct": 78.00,
         "p_rec_pct": 92.50,
@@ -302,6 +311,34 @@ DEFAULT_DATA = {
         "mw_fe2o3": 159.69,
         "mw_fe3o4": 231.53,
     },
+    "solvers": {
+        "blt_ctr_oc": 2.2,
+        "blt_mid_oc": 4.6,
+        "blt_wal_oc": 4.2,
+        "blt_coke_rots": 11.0,
+        "blt_fer_rots": 8.0,
+        "blt_tune_mode": "Both",
+        "blt_sl_list": "1.0, 1.2, 1.5, 1.8, 2.2, 2.6",
+        "tlock_mode": "RAFT+BGV (O2+Wind)",
+        "tlock_coke_rr": 0.85,
+        "tlock_hbt_credit": 1.5,
+        "stop_mode": "Planned Stop",
+        "stop_dur_hr": 8.0,
+        "stop_step_charges": 6,
+        "stop_leak_lpm": 25.0,
+        "stop_leak_min": 30.0,
+        "wave_casts_day": 10.0,
+        "tuy_ring_spec": "16x120, 1x110, 1x0",
+        "tuy_pci_vm": 32.0,
+        "tuy_coke_size": 45.0,
+        "avg_mode": "Heat Load (GJ/hr)",
+        "avg_log_text": (
+            "06:00  42.1  18.2  35.0\n"
+            "07:00  43.8  19.0  36.1\n"
+            "08:00  45.2  19.8  37.4\n"
+            "09:00  44.0  18.9  36.5"
+        ),
+    },
     "materials": [
         {"id": "sinter_1", "name": "Sinter-1 (SP-1)", "cat": "Sinter", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.05, "ash": 0.00, "fc": 0.00, "fe": 53.50, "cao": 11.10, "mgo": 2.21, "sio2": 5.40, "al2o3": 3.29, "mn": 0.15, "p": 0.18, "s": 0.01, "alk": 0.24, "d1": 1.85, "d2": 1.82, "in_burden": 1},
         {"id": "sinter_2", "name": "Sinter-2 (SP-2)", "cat": "Sinter", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 0.10, "ash": 0.00, "fc": 0.00, "fe": 54.00, "cao": 10.80, "mgo": 2.10, "sio2": 5.20, "al2o3": 3.15, "mn": 0.14, "p": 0.17, "s": 0.01, "alk": 0.22, "d1": 1.85, "d2": 1.82, "in_burden": 1},
@@ -312,8 +349,8 @@ DEFAULT_DATA = {
         {"id": "pellet_1", "name": "Pellet-1 (Main)", "cat": "Pellet", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.84, "ash": 0.00, "fc": 0.00, "fe": 62.94, "cao": 1.18, "mgo": 0.22, "sio2": 4.39, "al2o3": 3.69, "mn": 0.12, "p": 0.07, "s": 0.01, "alk": 0.18, "d1": 2.00, "d2": 2.15, "in_burden": 1},
         {"id": "pellet_2", "name": "Pellet-2 (Alt)",  "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 63.50, "cao": 0.80, "mgo": 0.20, "sio2": 4.00, "al2o3": 3.20, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.16, "d1": 2.00, "d2": 2.15, "in_burden": 1},
         {"id": "pellet_3", "name": "Pellet-3 (Flux)", "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 62.00, "cao": 2.50, "mgo": 0.50, "sio2": 4.20, "al2o3": 3.10, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.17, "d1": 2.00, "d2": 2.15, "in_burden": 1},
-        {"id": "coke_1", "name": "Coke-1 (RML)",    "cat": "Met Coke", "group": "Met Coke", "sub_pct": 69.75, "wet_kg": 4150.0, "moist": 3.00, "ash": 14.00, "fc": 84.95, "fe": 1.29, "cao": 0.45, "mgo": 0.22, "sio2": 7.06, "al2o3": 3.84, "mn": 0.00, "p": 0.05, "s": 0.57, "alk": 0.23, "d1": 0.60, "d2": 0.55, "in_burden": 1},
-        {"id": "coke_2", "name": "Coke-2 (Haldia)", "cat": "Met Coke", "group": "Met Coke", "sub_pct": 30.25, "wet_kg": 1800.0, "moist": 4.00, "ash": 12.50, "fc": 87.00, "fe": 1.40, "cao": 0.45, "mgo": 0.22, "sio2": 6.02, "al2o3": 3.32, "mn": 0.00, "p": 0.07, "s": 0.62, "alk": 0.24, "d1": 0.60, "d2": 0.55, "in_burden": 1},
+        {"id": "coke_1", "name": "Coke-1 (Main)",    "cat": "Met Coke", "group": "Met Coke", "sub_pct": 69.75, "wet_kg": 4150.0, "moist": 3.00, "ash": 14.00, "fc": 84.95, "fe": 1.29, "cao": 0.45, "mgo": 0.22, "sio2": 7.06, "al2o3": 3.84, "mn": 0.00, "p": 0.05, "s": 0.57, "alk": 0.23, "d1": 0.60, "d2": 0.55, "in_burden": 1},
+        {"id": "coke_2", "name": "Coke-2 (Alt)", "cat": "Met Coke", "group": "Met Coke", "sub_pct": 30.25, "wet_kg": 1800.0, "moist": 4.00, "ash": 12.50, "fc": 87.00, "fe": 1.40, "cao": 0.45, "mgo": 0.22, "sio2": 6.02, "al2o3": 3.32, "mn": 0.00, "p": 0.07, "s": 0.62, "alk": 0.24, "d1": 0.60, "d2": 0.55, "in_burden": 1},
         {"id": "coke_3", "name": "Coke-3 (Extra)",  "cat": "Met Coke", "group": "Met Coke", "sub_pct": 0.00,  "wet_kg": 0.0,    "moist": 3.50, "ash": 13.00, "fc": 86.00, "fe": 1.35, "cao": 0.45, "mgo": 0.22, "sio2": 6.50, "al2o3": 3.50, "mn": 0.00, "p": 0.06, "s": 0.60, "alk": 0.23, "d1": 0.60, "d2": 0.55, "in_burden": 1},
         {"id": "mn_ore", "name": "Manganese Ore", "cat": "Manganese", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 3.00, "ash": 0.00, "fc": 0.00, "fe": 0.00,  "cao": 0.00,  "mgo": 0.00, "sio2": 10.96, "al2o3": 0.70, "mn": 28.98, "p": 0.00, "s": 0.03, "alk": 0.14, "d1": 2.00, "d2": 2.00, "in_burden": 1},
         {"id": "dri_1",  "name": "DRI",           "cat": "DRI",       "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 1.18, "ash": 0.00, "fc": 7.25, "fe": 49.83, "cao": 10.37, "mgo": 1.36, "sio2": 9.04,  "al2o3": 2.92, "mn": 0.00,  "p": 0.09, "s": 0.30, "alk": 0.81, "d1": 1.80, "d2": 1.80, "in_burden": 1},
@@ -487,7 +524,7 @@ def merge_with_defaults(saved):
         return data
     dict_sections = (
         "meta", "hm_targets", "metallic_mix", "flux_advisor",
-        "blast", "abp", "assays", "blt", "params",
+        "blast", "abp", "assays", "blt", "params", "solvers",
     )
     for sec in dict_sections:
         if isinstance(saved.get(sec), dict):
@@ -523,7 +560,7 @@ def load_unified_data(path=None):
 
 
 def save_unified_data(cfg, path=None):
-    """Persist entire unified app state (Burden + RM 3x + BF52 + ABP + BLT + Params) in one file."""
+    """Persist entire unified app state (all 8 tabs including Solvers) in one file."""
     cfg_path = path or get_default_config_path()
     os.makedirs(os.path.dirname(cfg_path) or ".", exist_ok=True)
     tmp_path = cfg_path + ".tmp"
@@ -531,6 +568,194 @@ def save_unified_data(cfg, path=None):
         json.dump(cfg, fh, indent=2)
     os.replace(tmp_path, cfg_path)
     return cfg_path
+
+def export_defaults_backup(cfg, out_dir=None):
+    """Export unified defaults JSON to external Exports folder so it survives APK reinstalls."""
+    target_dir = out_dir or get_export_dir()
+    os.makedirs(target_dir, exist_ok=True)
+    path = os.path.join(target_dir, BACKUP_CONFIG_FILENAME)
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, indent=2)
+    os.replace(tmp_path, path)
+    return path
+
+
+def list_backup_json_files(out_dir=None):
+    """Return available JSON backup files in the Exports directory (canonical backup first)."""
+    target_dir = out_dir or get_export_dir()
+    found = []
+    try:
+        for fn in sorted(os.listdir(target_dir)):
+            if fn.lower().endswith(".json"):
+                found.append((fn, os.path.join(target_dir, fn)))
+    except Exception:
+        pass
+    found.sort(key=lambda pair: (0 if pair[0] == BACKUP_CONFIG_FILENAME else 1, pair[0].lower()))
+    return found
+
+
+def import_defaults_backup(filepath):
+    """Load and merge a JSON backup file safely into DEFAULT_DATA schema."""
+    if not filepath or not os.path.exists(filepath):
+        raise FileNotFoundError(f"Backup file not found: {filepath}")
+    with open(filepath, "r", encoding="utf-8") as fh:
+        raw = json.load(fh)
+    if not isinstance(raw, dict) or not any(k in raw for k in ("meta", "materials", "params", "blast")):
+        raise ValueError("Selected JSON is not a valid Blast Furnace defaults backup.")
+    return merge_with_defaults(raw), filepath
+
+
+def get_shift_log_json_path():
+    """Persistent JSON file storing timestamped shift KPI snapshots."""
+    base_dir = os.path.dirname(get_default_config_path()) or "."
+    return os.path.join(base_dir, SHIFT_LOG_JSON_FILENAME)
+
+
+def get_shift_log_csv_path():
+    """CSV mirror of shift snapshots in Exports folder for Excel analysis."""
+    return os.path.join(get_export_dir(), SHIFT_LOG_CSV_FILENAME)
+
+
+def load_shift_log(path=None):
+    """Load list of logged shift snapshots; returns [] if none saved yet."""
+    jpath = path or get_shift_log_json_path()
+    if not os.path.exists(jpath):
+        return []
+    try:
+        with open(jpath, "r", encoding="utf-8") as fh:
+            arr = json.load(fh)
+        return arr if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+def _write_shift_log_csv(entries, csv_path=None):
+    cpath = csv_path or get_shift_log_csv_path()
+    try:
+        os.makedirs(os.path.dirname(cpath) or ".", exist_ok=True)
+        cols = [
+            "ts", "hm_day", "b2", "fuel_rate", "coke_rate", "pci_rate",
+            "slag_vol", "raft", "dci", "perm_k", "eta_co", "health_score", "note",
+        ]
+        lines = [",".join(cols)]
+        for e in entries:
+            vals = []
+            for k in cols:
+                v = e.get(k, "")
+                if v is None:
+                    vals.append("")
+                elif isinstance(v, float):
+                    vals.append(f"{v:.3f}" if math.isfinite(v) else "")
+                else:
+                    s = str(v).replace(",", ";").replace("\n", " ")
+                    vals.append(s)
+            lines.append(",".join(vals))
+        with open(cpath, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        return cpath
+    except Exception:
+        return cpath
+
+
+def append_shift_snapshot(cfg, burden_res, bf52_res, health, note="", max_entries=200):
+    """Append a live shift KPI snapshot to local JSON + CSV log for trend plotting."""
+    jpath = get_shift_log_json_path()
+    entries = load_shift_log(jpath)
+    now = datetime.datetime.now()
+    v = bf52_res.get("vals", {}) if isinstance(bf52_res, dict) else {}
+
+    def _clean(val):
+        return round(float(val), 4) if (val is not None and math.isfinite(val)) else None
+
+    entry = {
+        "ts": now.strftime("%Y-%m-%d %H:%M"),
+        "label": now.strftime("%m-%d %H:%M"),
+        "hm_day": _clean(burden_res.get("hm_day")),
+        "b2": _clean(burden_res.get("b2")),
+        "fuel_rate": _clean(burden_res.get("fuel_rate")),
+        "coke_rate": _clean(burden_res.get("tot_coke")),
+        "pci_rate": _clean(burden_res.get("pci_rate")),
+        "slag_vol": _clean(burden_res.get("slag_vol")),
+        "raft": _clean(v.get("r01")),
+        "dci": _clean(v.get("r31")),
+        "perm_k": _clean(v.get("r08")),
+        "eta_co": _clean(v.get("r23")),
+        "health_score": int(health.get("score", 0)) if isinstance(health, dict) else 0,
+        "note": str(note or "").strip(),
+    }
+    entries.append(entry)
+    if len(entries) > max_entries:
+        entries = entries[-max_entries:]
+
+    os.makedirs(os.path.dirname(jpath) or ".", exist_ok=True)
+    tmp_p = jpath + ".tmp"
+    with open(tmp_p, "w", encoding="utf-8") as fh:
+        json.dump(entries, fh, indent=2)
+    os.replace(tmp_p, jpath)
+    cpath = _write_shift_log_csv(entries)
+    return entry, len(entries), cpath
+
+
+def clear_shift_log():
+    """Remove all saved shift trend snapshots."""
+    jpath = get_shift_log_json_path()
+    cpath = get_shift_log_csv_path()
+    for p in (jpath, cpath):
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+
+def share_file_android(filepath, mime_type="application/pdf", title="Share Report"):
+    """
+    Launch Android's native share sheet (WhatsApp, Gmail, Drive, etc.) via pyjnius.
+    Returns (ok: bool, message: str) and degrades gracefully on desktop/Pydroid 3.
+    """
+    if not filepath or not os.path.exists(filepath):
+        return False, "File not found on disk."
+    try:
+        from jnius import autoclass, cast
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        Intent = autoclass("android.content.Intent")
+        Uri = autoclass("android.net.Uri")
+        File = autoclass("java.io.File")
+        JString = autoclass("java.lang.String")
+
+        activity = PythonActivity.mActivity
+        if activity is None:
+            return False, f"File saved to:\n{filepath}\n(Android share sheet requires APK runtime.)"
+
+        # Allow file:// URI sharing on Android 7+ when no custom FileProvider XML is bundled
+        try:
+            StrictMode = autoclass("android.os.StrictMode")
+            VmPolicyBuilder = autoclass("android.os.StrictMode$VmPolicy$Builder")
+            StrictMode.setVmPolicy(VmPolicyBuilder().build())
+        except Exception:
+            pass
+
+        java_file = File(os.path.abspath(filepath))
+        file_uri = None
+        try:
+            FileProvider = autoclass("androidx.core.content.FileProvider")
+            authority = f"{activity.getPackageName()}.fileprovider"
+            file_uri = FileProvider.getUriForFile(activity, authority, java_file)
+        except Exception:
+            file_uri = Uri.fromFile(java_file)
+
+        send_intent = Intent(Intent.ACTION_SEND)
+        send_intent.setType(mime_type)
+        send_intent.putExtra(Intent.EXTRA_STREAM, cast("android.os.Parcelable", file_uri))
+        send_intent.putExtra(Intent.EXTRA_SUBJECT, JString(os.path.basename(filepath)))
+        send_intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        chooser = Intent.createChooser(send_intent, cast("java.lang.CharSequence", JString(title)))
+        activity.startActivity(chooser)
+        return True, f"Opened share sheet for {os.path.basename(filepath)}"
+    except Exception:
+        return False, f"Saved to:\n{filepath}\n\n(1-tap Android Share Sheet activates automatically in the installed APK.)"
+
 
 
 # ==============================================================================
@@ -2188,39 +2413,110 @@ def simulate_free_fall(
     }
 
 
-def relax_single_layer(layer_vol, base_h, bin_areas, dr, repose_deg, iterations=240):
-    """Volume-conserving repose-angle relaxation for Coke layer over arbitrary base contour."""
-    vol = layer_vol.copy()
-    max_dh = dr * np.tan(np.radians(repose_deg))
-    n = len(vol)
-    inv_area_sum = (1.0 / bin_areas[:-1]) + (1.0 / bin_areas[1:])
-    h_arr = base_h + (vol / bin_areas)
+def smooth_granular_profile(vols_list, base_h, bin_areas, dr, length_scale_m=0.20):
+    """
+    Volume-conserving cylindrical-annular granular crest & toe rounding.
+    Models finite falling-stream impact footprint and dynamic-to-static
+    angle-of-repose avalanche rounding while strictly conserving every species.
+    """
+    vols = [v.copy() for v in vols_list]
+    n = len(bin_areas)
+    if n < 3 or length_scale_m <= 0.0:
+        return vols
+    ratio_sq = (length_scale_m / max(dr, 1e-6)) ** 2
+    n_steps = max(4, min(260, int(round(ratio_sq / 0.38))))
+    alpha = min(0.22, 0.5 * ratio_sq / n_steps)
+    harm_area = (bin_areas[:-1] * bin_areas[1:]) / (bin_areas[:-1] + bin_areas[1:])
+
+    for _ in range(n_steps):
+        tot_v = np.zeros(n)
+        for v in vols:
+            tot_v += v
+        h = base_h + tot_v / bin_areas
+        dv_req = alpha * harm_area * (h[:-1] - h[1:])
+
+        out_r = np.maximum(dv_req, 0.0)
+        out_l = np.maximum(-dv_req, 0.0)
+        out_tot = np.zeros(n)
+        out_tot[:-1] += out_r
+        out_tot[1:] += out_l
+
+        scale = np.ones(n)
+        mask = out_tot > 0.45 * tot_v
+        scale[mask] = (0.45 * tot_v[mask]) / np.maximum(out_tot[mask], 1e-15)
+        dv_net = out_r * scale[:-1] - out_l * scale[1:]
+
+        pos = dv_net > 0.0
+        neg = dv_net < 0.0
+        frac_pos = np.where(pos, dv_net / np.maximum(tot_v[:-1], 1e-15), 0.0)
+        frac_neg = np.where(neg, (-dv_net) / np.maximum(tot_v[1:], 1e-15), 0.0)
+
+        for v in vols:
+            if np.any(pos):
+                mv = v[:-1] * frac_pos
+                v[:-1] -= mv
+                v[1:] += mv
+            if np.any(neg):
+                mv = v[1:] * frac_neg
+                v[1:] -= mv
+                v[:-1] += mv
+
+    return vols
+
+
+def relax_single_layer(layer_vol, base_h, bin_areas, dr, repose_deg, iterations=220, round_len_m=0.16):
+    """
+    Fast alternating Gauss-Seidel volume-conserving repose-angle relaxation for Coke,
+    followed by cylindrical-annular granular crest & toe rounding.
+    """
+    n = len(layer_vol)
+    if n < 2:
+        return layer_vol.copy(), layer_vol / bin_areas
+    vol = layer_vol.tolist()
+    areas = bin_areas.tolist()
+    inv_a = [1.0 / a for a in areas]
+    harm = [(areas[k] * areas[k + 1]) / (areas[k] + areas[k + 1]) for k in range(n - 1)]
+    h = [float(base_h[k]) + vol[k] * inv_a[k] for k in range(n)]
+    max_dh = float(dr * np.tan(np.radians(repose_deg)))
 
     for it in range(iterations):
         max_shift = 0.0
-        indices = range(n - 1) if (it % 2 == 0) else range(n - 2, -1, -1)
-        for k in indices:
-            diff = h_arr[k] - h_arr[k + 1]
-            if diff > max_dh and vol[k] > 1e-12:
-                dv = min((diff - max_dh) / inv_area_sum[k], vol[k])
-                vol[k] -= dv
-                vol[k + 1] += dv
-                h_arr[k] -= dv / bin_areas[k]
-                h_arr[k + 1] += dv / bin_areas[k + 1]
-                if dv > max_shift:
-                    max_shift = dv
-            elif -diff > max_dh and vol[k + 1] > 1e-12:
-                dv = min((-diff - max_dh) / inv_area_sum[k], vol[k + 1])
-                vol[k + 1] -= dv
-                vol[k] += dv
-                h_arr[k + 1] -= dv / bin_areas[k + 1]
-                h_arr[k] += dv / bin_areas[k]
-                if dv > max_shift:
-                    max_shift = dv
-        if max_shift < 1e-7:
+        rng = range(n - 1) if (it & 1) == 0 else range(n - 2, -1, -1)
+        for k in rng:
+            k1 = k + 1
+            diff = h[k] - h[k1]
+            if diff > max_dh:
+                vk = vol[k]
+                if vk > 1e-12:
+                    dv = (diff - max_dh) * harm[k]
+                    if dv > vk:
+                        dv = vk
+                    vol[k] = vk - dv
+                    vol[k1] += dv
+                    h[k] -= dv * inv_a[k]
+                    h[k1] += dv * inv_a[k1]
+                    if dv > max_shift:
+                        max_shift = dv
+            elif -diff > max_dh:
+                vk1 = vol[k1]
+                if vk1 > 1e-12:
+                    dv = (-diff - max_dh) * harm[k]
+                    if dv > vk1:
+                        dv = vk1
+                    vol[k1] = vk1 - dv
+                    vol[k] += dv
+                    h[k1] -= dv * inv_a[k1]
+                    h[k] += dv * inv_a[k]
+                    if dv > max_shift:
+                        max_shift = dv
+        if max_shift < 2e-5:
             break
 
-    return vol, vol / bin_areas
+    vol_arr = np.array(vol, dtype=float)
+    if round_len_m > 0.0:
+        [vol_arr] = smooth_granular_profile([vol_arr], base_h, bin_areas, dr, length_scale_m=round_len_m)
+
+    return vol_arr, vol_arr / bin_areas
 
 
 def relax_mixed_ferrous_layer(
@@ -2228,88 +2524,115 @@ def relax_mixed_ferrous_layer(
     sinter_repose, pellet_repose, ore_repose,
     sinter_frac, ore_frac, pellet_roll_idx, iterations=180
 ):
-    """Volume-conserving relaxation of a ferrous ring with spherical pellet rolling."""
-    vs = vol_sinter.copy()
-    vo = vol_ore.copy()
+    """Fast alternating Gauss-Seidel volume-conserving relaxation of ferrous layers with pellet rolling."""
+    n = len(vol_sinter)
+    vs = vol_sinter.tolist()
+    vo = vol_ore.tolist()
 
     if (sinter_frac + ore_frac) <= 1e-6:
         lock_frac = 0.0 if pellet_roll_idx > 0.0 else 1.0
     else:
         lock_frac = (1.0 - pellet_roll_idx) + pellet_roll_idx * 0.25 * (sinter_frac + 0.5 * ore_frac)
-        lock_frac = float(np.clip(lock_frac, 0.0, 1.0))
+        lock_frac = 0.0 if lock_frac < 0.0 else (1.0 if lock_frac > 1.0 else float(lock_frac))
 
-    vp_mob = vol_pellet * (1.0 - lock_frac)
-    vp_lock = vol_pellet * lock_frac
+    vp_mob = (vol_pellet * (1.0 - lock_frac)).tolist()
+    vp_lock = (vol_pellet * lock_frac).tolist()
 
     theta_p_dyn = max(12.0, pellet_repose - 6.0 * pellet_roll_idx)
-    max_dh_p = dr * np.tan(np.radians(theta_p_dyn))
-    max_dh_o = dr * np.tan(np.radians(ore_repose))
+    max_dh_p = float(dr * np.tan(np.radians(theta_p_dyn)))
+    max_dh_o = float(dr * np.tan(np.radians(ore_repose)))
+    max_dh_s = float(dr * np.tan(np.radians(sinter_repose)))
+    max_dh_pl = float(dr * np.tan(np.radians(pellet_repose)))
+    min_dh = min(max_dh_p, max_dh_o, max_dh_pl)
 
-    n = len(vs)
-    inv_area_sum = (1.0 / bin_areas[:-1]) + (1.0 / bin_areas[1:])
-    h_arr = base_h + (vs + vo + vp_mob + vp_lock) / bin_areas
+    areas = bin_areas.tolist()
+    inv_a = [1.0 / a for a in areas]
+    harm = [(areas[k] * areas[k + 1]) / (areas[k] + areas[k + 1]) for k in range(n - 1)]
+    h = [float(base_h[k]) + (vs[k] + vo[k] + vp_mob[k] + vp_lock[k]) * inv_a[k] for k in range(n)]
 
     for it in range(iterations):
         max_shift = 0.0
-        indices = range(n - 1) if (it % 2 == 0) else range(n - 2, -1, -1)
-        for k in indices:
-            diff = h_arr[k] - h_arr[k + 1]
-            if abs(diff) <= min(max_dh_p, max_dh_o, 1e-5):
+        rng = range(n - 1) if (it & 1) == 0 else range(n - 2, -1, -1)
+        for k in rng:
+            k1 = k + 1
+            diff = h[k] - h[k1]
+            if diff > min_dh:
+                hi, lo = k, k1
+            elif -diff > min_dh:
+                hi, lo = k1, k
+                diff = -diff
+            else:
                 continue
 
-            if diff > 0.0:
-                hi, lo = k, k + 1
-            else:
-                hi, lo = k + 1, k
-                diff = -diff
+            hk = harm[k]
+            ahi, alo = inv_a[hi], inv_a[lo]
 
-            ias = inv_area_sum[k]
+            # 1. Mobile spherical pellets roll first
+            if diff > max_dh_p:
+                vpm = vp_mob[hi]
+                if vpm > 1e-12:
+                    dv = 0.95 * (diff - max_dh_p) * hk
+                    if dv > vpm:
+                        dv = vpm
+                    vp_mob[hi] = vpm - dv
+                    vp_mob[lo] += dv
+                    h[hi] -= dv * ahi
+                    h[lo] += dv * alo
+                    diff = h[hi] - h[lo]
+                    if dv > max_shift:
+                        max_shift = dv
 
-            if diff > max_dh_p and vp_mob[hi] > 1e-12:
-                dv = min(0.75 * (diff - max_dh_p) / ias, vp_mob[hi])
-                vp_mob[hi] -= dv
-                vp_mob[lo] += dv
-                h_arr[hi] -= dv / bin_areas[hi]
-                h_arr[lo] += dv / bin_areas[lo]
-                diff = h_arr[hi] - h_arr[lo]
-                if dv > max_shift:
-                    max_shift = dv
+            # 2. Lump iron ore relaxes next
+            if diff > max_dh_o:
+                voh = vo[hi]
+                if voh > 1e-12:
+                    dv = 0.92 * (diff - max_dh_o) * hk
+                    if dv > voh:
+                        dv = voh
+                    vo[hi] = voh - dv
+                    vo[lo] += dv
+                    h[hi] -= dv * ahi
+                    h[lo] += dv * alo
+                    diff = h[hi] - h[lo]
+                    if dv > max_shift:
+                        max_shift = dv
 
-            if diff > max_dh_o and vo[hi] > 1e-12:
-                dv = min(0.65 * (diff - max_dh_o) / ias, vo[hi])
-                vo[hi] -= dv
-                vo[lo] += dv
-                h_arr[hi] -= dv / bin_areas[hi]
-                h_arr[lo] += dv / bin_areas[lo]
-                diff = h_arr[hi] - h_arr[lo]
-                if dv > max_shift:
-                    max_shift = dv
-
-            v_bulk = vs[hi] + vp_lock[hi]
-            if v_bulk > 1e-12:
-                theta_lock = (vs[hi] * sinter_repose + vp_lock[hi] * pellet_repose) / v_bulk
-                max_dh_lock = dr * np.tan(np.radians(theta_lock))
-                if diff > max_dh_lock:
-                    dv_tot = min(0.65 * (diff - max_dh_lock) / ias, v_bulk)
-                    fs = vs[hi] / v_bulk
+            # 3. Interlocked sinter + trapped pellets relax at weighted repose angle
+            vsh = vs[hi]
+            vplh = vp_lock[hi]
+            vb = vsh + vplh
+            if vb > 1e-12:
+                fs = vsh / vb
+                mdh_l = fs * max_dh_s + (1.0 - fs) * max_dh_pl
+                if diff > mdh_l:
+                    dv_tot = 0.95 * (diff - mdh_l) * hk
+                    if dv_tot > vb:
+                        dv_tot = vb
                     dvs = dv_tot * fs
                     dvpl = dv_tot - dvs
-                    vs[hi] -= dvs
+                    vs[hi] = vsh - dvs
                     vs[lo] += dvs
-                    vp_lock[hi] -= dvpl
+                    vp_lock[hi] = vplh - dvpl
                     vp_lock[lo] += dvpl
-                    h_arr[hi] -= dv_tot / bin_areas[hi]
-                    h_arr[lo] += dv_tot / bin_areas[lo]
+                    h[hi] -= dv_tot * ahi
+                    h[lo] += dv_tot * alo
                     if dv_tot > max_shift:
                         max_shift = dv_tot
 
-        if max_shift < 1e-7:
+        if max_shift < 2e-5:
             break
 
-    return vs, vp_mob + vp_lock, vo
+    return (
+        np.array(vs, dtype=float),
+        np.array(vp_mob, dtype=float) + np.array(vp_lock, dtype=float),
+        np.array(vo, dtype=float),
+    )
 
 
-def apply_coke_push(coke_vol, fer_impact_mom_areal, r_centers, base_h, bin_areas, dr, r_throat, coke_repose):
+def apply_coke_push(
+    coke_vol, fer_impact_mom_areal, r_centers, base_h, bin_areas, dr,
+    r_throat, coke_repose, round_len_m=0.16
+):
     """Momentum-driven inward Coke-Push (volume-conserving displacement)."""
     n = len(coke_vol)
     orig = coke_vol.copy()
@@ -2331,7 +2654,7 @@ def apply_coke_push(coke_vol, fer_impact_mom_areal, r_centers, base_h, bin_areas
         wts /= np.sum(wts)
         pushed[targets] += dv * wts
 
-    return relax_single_layer(pushed, base_h, bin_areas, dr, coke_repose, iterations=180)
+    return relax_single_layer(pushed, base_h, bin_areas, dr, coke_repose, iterations=220, round_len_m=round_len_m)
 
 
 def compute_ergun_gas_profile(vc, vs, vp, vo, bin_areas, q_actual, rho_g, mu_g, v_gas_mean, mats):
@@ -2409,8 +2732,10 @@ def compute_ergun_gas_profile(vc, vs, vp, vo, bin_areas, q_actual, rho_g, mu_g, 
     return u_sm, eps, dp
 
 
-def deposit_ferrous_sequentially(ring_deposits, surface_after_coke, bin_areas, dr, mats, allow_roll=True):
-    """Deposit and relax each ferrous ring in discharge order (Ring 1 -> Ring N)."""
+def deposit_ferrous_sequentially(
+    ring_deposits, surface_after_coke, bin_areas, dr, mats, allow_roll=True, round_len_m=0.16
+):
+    """Deposit and relax each ferrous ring in discharge order, enforce total repose stability & round crest/toe."""
     n_bins = len(bin_areas)
     vs_tot = np.zeros(n_bins)
     vp_tot = np.zeros(n_bins)
@@ -2430,12 +2755,33 @@ def deposit_ferrous_sequentially(ring_deposits, surface_after_coke, bin_areas, d
             mats["pellet"]["angle_of_repose"],
             mats["iron_ore"]["angle_of_repose"],
             r_sh["sinter"], r_sh["iron_ore"],
-            roll_r, iterations=140,
+            roll_r, iterations=180,
         )
         vs_tot += vs_r
         vp_tot += vp_r
         vo_tot += vo_r
         curr_h = curr_h + (vs_r + vp_r + vo_r) / bin_areas
+
+    tot_v_sum = float(np.sum(vs_tot + vp_tot + vo_tot))
+    if tot_v_sum > 1e-9:
+        ms = float(np.sum(vs_tot)) * mats["sinter"]["bulk_density"]
+        mp = float(np.sum(vp_tot)) * mats["pellet"]["bulk_density"]
+        mo = float(np.sum(vo_tot)) * mats["iron_ore"]["bulk_density"]
+        mt = max(ms + mp + mo, 1e-9)
+        fs_all, fp_all, fo_all = ms / mt, mp / mt, mo / mt
+        roll_all = auto_pellet_roll_index(fs_all, fp_all, fo_all) if allow_roll else 0.0
+        vs_tot, vp_tot, vo_tot = relax_mixed_ferrous_layer(
+            vs_tot, vp_tot, vo_tot,
+            surface_after_coke, bin_areas, dr,
+            mats["sinter"]["angle_of_repose"],
+            mats["pellet"]["angle_of_repose"],
+            mats["iron_ore"]["angle_of_repose"],
+            fs_all, fo_all, roll_all, iterations=220,
+        )
+        if round_len_m > 0.0:
+            vs_tot, vp_tot, vo_tot = smooth_granular_profile(
+                [vs_tot, vp_tot, vo_tot], surface_after_coke, bin_areas, dr, length_scale_m=round_len_m
+            )
 
     return vs_tot, vp_tot, vo_tot
 
@@ -2444,6 +2790,7 @@ def run_single_cycle(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, base_h,
     """Execute one complete Coke -> Coke-Push -> Sequential Layered Ferrous cycle."""
     r_throat = f_cfg["furnace_throat_dia"] / 2.0
     d_throat = f_cfg["furnace_throat_dia"]
+    cyc_round_len = float(f_cfg.get("cycle_round_len_m", 0.031 * d_throat))
     n_bins = len(r_centers)
     mats = mix_cfg["materials"]
 
@@ -2481,7 +2828,8 @@ def run_single_cycle(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, base_h,
         r["mass_pct"] = 100.0 * r["mass_kg"] / max(coke_total_mass, 1e-9)
 
     coke_vol_pre, h_coke_pre = relax_single_layer(
-        coke_dep_vol, base_h, bin_areas, dr, coke_cfg["angle_of_repose"]
+        coke_dep_vol, base_h, bin_areas, dr, coke_cfg["angle_of_repose"],
+        iterations=220, round_len_m=cyc_round_len,
     )
     surface_after_coke_pre = base_h + h_coke_pre
 
@@ -2543,20 +2891,22 @@ def run_single_cycle(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, base_h,
     # 3. Apply Coke-Push under ferrous impact momentum
     coke_vol_post, h_coke_post = apply_coke_push(
         coke_vol_pre, fer_impact_mom_areal, r_centers, base_h, bin_areas, dr,
-        r_throat, coke_cfg["angle_of_repose"],
+        r_throat, coke_cfg["angle_of_repose"], round_len_m=cyc_round_len,
     )
     surface_after_coke = base_h + h_coke_post
 
     # 4. Sequential Ring-by-Ring Ferrous Deposition & Rolling Relaxation
     vs, vp, vo = deposit_ferrous_sequentially(
-        ring_deposits, surface_after_coke, bin_areas, dr, mats, allow_roll=True
+        ring_deposits, surface_after_coke, bin_areas, dr, mats,
+        allow_roll=True, round_len_m=cyc_round_len,
     )
 
     mass_fer_nr = None
     blended_pellet_pct_ref = None
     if calc_refs:
         vs_nr, vp_nr, vo_nr = deposit_ferrous_sequentially(
-            ring_deposits, surface_after_coke, bin_areas, dr, mats, allow_roll=False
+            ring_deposits, surface_after_coke, bin_areas, dr, mats,
+            allow_roll=False, round_len_m=cyc_round_len,
         )
         mass_fer_nr = (
             vs_nr * mats["sinter"]["bulk_density"]
@@ -2591,7 +2941,8 @@ def run_single_cycle(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, base_h,
                     "ring_shares": bp["ring_shares"],
                 })
             bvs, bvp, bvo = deposit_ferrous_sequentially(
-                b_deps, surface_after_coke, bin_areas, dr, mats, allow_roll=True
+                b_deps, surface_after_coke, bin_areas, dr, mats,
+                allow_roll=True, round_len_m=cyc_round_len,
             )
             bm_p = bvp * mats["pellet"]["bulk_density"]
             bm_tot = (
@@ -2658,6 +3009,150 @@ def run_single_cycle(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, base_h,
         "blended_pellet_pct_ref": blended_pellet_pct_ref,
     }
     return coke_res, fer_res
+
+
+def compute_flat_surface_heaps(f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, v_gas_radial):
+    """
+    Compute standalone heap curves when Carbon-bearing (Coke) and Iron-bearing
+    (Sinter/Ore/Pellet) batches are each dropped separately onto a flat surface (z = 0).
+    """
+    r_throat = f_cfg["furnace_throat_dia"] / 2.0
+    d_throat = f_cfg["furnace_throat_dia"]
+    throat_area = float(np.sum(bin_areas))
+    n_bins = len(r_centers)
+    mats = mix_cfg["materials"]
+    flat_h = np.zeros(n_bins)
+
+    # 1. Carbon-bearing (Coke) dropped separately onto a flat surface
+    coke_dep_vol = np.zeros(n_bins)
+    coke_total_mass = 0.0
+    coke_rings_flat = []
+    sig_coke = coke_cfg["stream_spread_sigma"]
+    rho_coke = coke_cfg["bulk_density"]
+
+    for idx, (angle, rotations) in enumerate(coke_cfg["distribution_chart"], start=1):
+        tr = simulate_free_fall(
+            angle, f_cfg, coke_cfg,
+            r_grid=r_centers, base_h=flat_h, v_gas_radial=v_gas_radial, include_bfg_drag=True,
+        )
+        t_s = (rotations / f_cfg["chute_rpm"]) * 60.0
+        m_kg = coke_cfg["material_flow_rate"] * t_s
+        coke_total_mass += m_kg
+
+        r_d = tr["drop_radius"]
+        w = (
+            np.exp(-0.5 * ((r_centers - r_d) / sig_coke) ** 2)
+            + np.exp(-0.5 * ((r_centers + r_d) / sig_coke) ** 2)
+            + np.exp(-0.5 * ((2.0 * r_throat - r_centers - r_d) / sig_coke) ** 2)
+        )
+        w /= np.sum(w)
+        coke_dep_vol += (m_kg * w) / rho_coke
+        coke_rings_flat.append({
+            "ring_no": idx, "angle": angle, "rotations": rotations,
+            "drop_radius": r_d, "mass_kg": m_kg, "wall_hit": tr["wall_hit"],
+        })
+
+    flat_round_len = float(f_cfg.get("flat_round_len_m", 0.044 * d_throat))
+    coke_vol, coke_h = relax_single_layer(
+        coke_dep_vol, flat_h, bin_areas, dr, coke_cfg["angle_of_repose"],
+        iterations=240, round_len_m=flat_round_len,
+    )
+    c_peak_i = int(np.argmax(coke_h)) if n_bins else 0
+    c_max_sl = float(np.max(np.abs(np.degrees(np.arctan(np.diff(coke_h) / max(dr, 1e-9)))))) if n_bins > 1 else 0.0
+    flat_coke = {
+        "total_mass_kg": coke_total_mass,
+        "total_vol_m3": float(np.sum(coke_vol)),
+        "h_layer": coke_h,
+        "h_mean": float(np.sum(coke_vol) / max(throat_area, 1e-9)),
+        "max_h": float(coke_h[c_peak_i]) if n_bins else 0.0,
+        "peak_r": float(r_centers[c_peak_i]) if n_bins else 0.0,
+        "h_center": float(coke_h[0]) if n_bins else 0.0,
+        "h_wall": float(coke_h[-1]) if n_bins else 0.0,
+        "repose_deg": float(coke_cfg["angle_of_repose"]),
+        "max_slope_deg": c_max_sl,
+        "round_len_m": flat_round_len,
+        "rings": coke_rings_flat,
+    }
+
+    # 2. Iron-bearing (Sinter / Iron Ore / Pellet) dropped separately onto a flat surface
+    ring_rots = [rot for _, rot in mix_cfg["distribution_chart"]]
+    ring_plans, _ = compute_ring_discharge_plan(ring_rots, mix_cfg, mats)
+    fer_deposits = []
+    fer_rings_flat = []
+    fer_total_mass = 0.0
+
+    for idx, ((angle, rotations), plan) in enumerate(zip(mix_cfg["distribution_chart"], ring_plans), start=1):
+        m_kg = plan["mass_kg"]
+        r_sh = plan["ring_shares"]
+        fer_total_mass += m_kg
+
+        ring_mat = build_coupled_material(r_sh, mats, d_throat)
+        tr = simulate_free_fall(
+            angle, f_cfg, ring_mat,
+            r_grid=r_centers, base_h=flat_h, v_gas_radial=v_gas_radial, include_bfg_drag=True,
+        )
+        r_d = tr["drop_radius"]
+        sig_eff = ring_mat["stream_spread_sigma"]
+        w = (
+            np.exp(-0.5 * ((r_centers - r_d) / sig_eff) ** 2)
+            + np.exp(-0.5 * ((r_centers + r_d) / sig_eff) ** 2)
+            + np.exp(-0.5 * ((2.0 * r_throat - r_centers - r_d) / sig_eff) ** 2)
+        )
+        w /= np.sum(w)
+        fer_deposits.append({
+            "vol_s": plan["comp_vols"]["sinter"] * w,
+            "vol_p": plan["comp_vols"]["pellet"] * w,
+            "vol_o": plan["comp_vols"]["iron_ore"] * w,
+            "ring_shares": r_sh,
+        })
+        fer_rings_flat.append({
+            "ring_no": idx, "angle": angle, "rotations": rotations,
+            "drop_radius": r_d, "mass_kg": m_kg, "wall_hit": tr["wall_hit"],
+        })
+
+    vs, vp, vo = deposit_ferrous_sequentially(
+        fer_deposits, flat_h, bin_areas, dr, mats, allow_roll=True, round_len_m=flat_round_len
+    )
+    vs_nr, vp_nr, vo_nr = deposit_ferrous_sequentially(
+        fer_deposits, flat_h, bin_areas, dr, mats, allow_roll=False, round_len_m=flat_round_len
+    )
+
+    h_s = vs / bin_areas
+    h_p = vp / bin_areas
+    h_o = vo / bin_areas
+    h_tot = h_s + h_p + h_o
+    h_noroll = (vs_nr + vp_nr + vo_nr) / bin_areas
+    f_peak_i = int(np.argmax(h_tot)) if n_bins else 0
+    f_max_sl = float(np.max(np.abs(np.degrees(np.arctan(np.diff(h_tot) / max(dr, 1e-9)))))) if n_bins > 1 else 0.0
+    sh_m = mix_cfg["shares"]
+    eff_repose = (
+        sh_m["sinter"] * mats["sinter"]["angle_of_repose"]
+        + sh_m["pellet"] * mats["pellet"]["angle_of_repose"]
+        + sh_m["iron_ore"] * mats["iron_ore"]["angle_of_repose"]
+    )
+
+    flat_ferrous = {
+        "total_mass_kg": fer_total_mass,
+        "total_vol_m3": float(np.sum(vs + vp + vo)),
+        "h_sinter": h_s,
+        "h_pellet": h_p,
+        "h_iron_ore": h_o,
+        "h_layer": h_tot,
+        "h_noroll": h_noroll,
+        "h_mean": float(np.sum(vs + vp + vo) / max(throat_area, 1e-9)),
+        "max_h": float(h_tot[f_peak_i]) if n_bins else 0.0,
+        "peak_r": float(r_centers[f_peak_i]) if n_bins else 0.0,
+        "h_center": float(h_tot[0]) if n_bins else 0.0,
+        "h_wall": float(h_tot[-1]) if n_bins else 0.0,
+        "repose_deg": float(eff_repose),
+        "max_slope_deg": f_max_sl,
+        "round_len_m": flat_round_len,
+        "shares": sh_m,
+        "bunker_order": mix_cfg["bunker_order"],
+        "pellet_roll_idx": mix_cfg["pellet_roll_idx"],
+        "rings": fer_rings_flat,
+    }
+    return {"coke": flat_coke, "ferrous": flat_ferrous}
 
 
 def run_full_blt_simulation(f_cfg, coke_cfg, mix_cfg, n_bins=70, n_cycles=3):
@@ -2822,6 +3317,9 @@ def run_full_blt_simulation(f_cfg, coke_cfg, mix_cfg, n_bins=70, n_cycles=3):
         })
 
     blast_intensity = f_cfg["blast_volume"] / max(60.0 * wv, 1e-9)
+    flat_heaps = compute_flat_surface_heaps(
+        f_cfg, coke_cfg, mix_cfg, r_centers, bin_areas, dr, v_gas_radial
+    )
 
     return {
         "f_cfg": f_cfg,
@@ -2850,6 +3348,7 @@ def run_full_blt_simulation(f_cfg, coke_cfg, mix_cfg, n_bins=70, n_cycles=3):
         "oc_noroll": oc_noroll,
         "radial_pct": radial_pct,
         "zone_stats": zone_stats,
+        "flat_heaps": flat_heaps,
     }
 
 
@@ -2952,6 +3451,8 @@ def build_blt_configs_from_unified(cfg, burden_res):
         "top_temp": top_temp,
         "top_pressure": top_press,
         "initial_drop_height": float(np.clip(0.45 * ch_len, 0.65, 1.40)),
+        "flat_round_len_m": d_throat * (max(0.0, min(15.0, safe_float(p.get("blt_round_flat_pct", 4.4), 4.4))) / 100.0),
+        "cycle_round_len_m": d_throat * (max(0.0, min(15.0, safe_float(p.get("blt_round_cycle_pct", 3.1), 3.1))) / 100.0),
     }
 
     coke_cfg = dict(MATERIAL_SPECS["coke"])
@@ -4040,8 +4541,164 @@ def _draw_blt_polar_oc(fig, data):
     ax.set_rmax(r_throat)
 
 
+def _draw_blt_flat_coke_heap(fig, data, base_data=None, cmp_tag="Baseline"):
+    """Chart 9: Carbon-bearing (Coke) standalone heap curve dropped onto a flat surface."""
+    fh = (data.get("flat_heaps") or {}).get("coke")
+    if fh is None:
+        _draw_chart_placeholder(
+            fig, "9. Carbon Heap (Flat)",
+            "Re-run BLT simulation to compute flat-surface Carbon (Coke) heap.",
+        )
+        return
+
+    r_throat = data["R_throat"]
+    r_centers = data["r_centers"]
+    r_max_plot = max(r_throat, base_data["R_throat"]) if base_data is not None else r_throat
+
+    ax = fig.add_subplot(111)
+    r_full = np.concatenate([-r_centers[::-1], r_centers])
+    h_c = fh["h_layer"]
+    h_full = np.concatenate([h_c[::-1], h_c])
+
+    ymax_h = max(fh["max_h"], fh["h_mean"], 0.15)
+    ax.axhspan(-0.08 * ymax_h, 0.0, color="#E2E8F0", alpha=0.85, zorder=1)
+    ax.axhline(0.0, color="#334155", lw=1.6, zorder=2, label="Flat Surface (0 m)")
+
+    ax.fill_between(r_full, 0.0, h_full, color=PLOT_COLORS["coke"], alpha=0.78, zorder=3, label="Coke Heap")
+    ax.plot(r_full, h_full, color="#0F172A", lw=2.1, zorder=4, label="Heap Curve")
+    ax.axhline(
+        fh["h_mean"], color=C_BLUE, ls="-.", lw=1.3, zorder=4,
+        label=f"Mean ({fh['h_mean']:.2f} m)",
+    )
+
+    if base_data is not None and (base_data.get("flat_heaps") or {}).get("coke") is not None:
+        bfh = base_data["flat_heaps"]["coke"]
+        br = base_data["r_centers"]
+        br_full = np.concatenate([-br[::-1], br])
+        bh_full = np.concatenate([bfh["h_layer"][::-1], bfh["h_layer"]])
+        ax.plot(br_full, bh_full, color="#0D9488", lw=1.8, ls="--", zorder=5, label=cmp_tag)
+        ymax_h = max(ymax_h, bfh["max_h"])
+
+    ring_rs = [rg["drop_radius"] for rg in fh["rings"]]
+    if ring_rs:
+        ring_hs = np.interp(ring_rs, r_centers, h_c)
+        ax.scatter(
+            ring_rs, ring_hs, color="#F59E0B", edgecolor="#0F172A",
+            s=30, zorder=6, label="Ring Drop R",
+        )
+
+    ax.axvline(-r_throat, color="firebrick", lw=2.2)
+    ax.axvline(r_throat, color="firebrick", lw=2.2)
+    ax.axvline(0.0, color="#64748B", ls=":", lw=0.9)
+
+    ax.text(
+        0.02, 0.97,
+        f"Coke: {fh['total_mass_kg']/1000:.2f} t | Peak: {fh['max_h']:.2f} m @ r={fh['peak_r']:.2f} m\n"
+        f"Ctr:{fh['h_center']:.2f}m | Wal:{fh['h_wall']:.2f}m | Slp:{fh.get('max_slope_deg', 0.0):.1f}/{fh['repose_deg']:.0f}d | R:{fh.get('round_len_m', 0.0):.2f}m",
+        transform=ax.transAxes, ha="left", va="top",
+        fontsize=6.7, fontweight="bold", color=C_NAVY,
+        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#94A3B8", alpha=0.94),
+    )
+
+    ax.set_title("Carbon-Bearing (Coke) Heap on Flat Surface", fontsize=9.1, fontweight="bold")
+    ax.set_xlabel("Wall (-R) to Center (0) to Wall (+R) [m]", fontsize=8.2)
+    ax.set_ylabel("Heap Height Above Flat Surface (m)", fontsize=8.2)
+    ax.set_xlim(-r_max_plot - 0.15, r_max_plot + 0.15)
+    ax.set_ylim(-0.08 * ymax_h, ymax_h * 1.38)
+    ax.tick_params(labelsize=7.7)
+    ax.grid(True, ls=":", alpha=0.55)
+    ax.legend(loc="upper right", fontsize=6.2, ncol=2)
+
+
+def _draw_blt_flat_ferrous_heap(fig, data, base_data=None, cmp_tag="Baseline"):
+    """Chart 10: Iron-bearing (Sinter/Ore/Pellet) standalone heap curve dropped onto a flat surface."""
+    fh = (data.get("flat_heaps") or {}).get("ferrous")
+    if fh is None:
+        _draw_chart_placeholder(
+            fig, "10. Iron Heap (Flat)",
+            "Re-run BLT simulation to compute flat-surface Iron-bearing heap.",
+        )
+        return
+
+    r_throat = data["R_throat"]
+    r_centers = data["r_centers"]
+    r_max_plot = max(r_throat, base_data["R_throat"]) if base_data is not None else r_throat
+    shares = fh["shares"]
+
+    ax = fig.add_subplot(111)
+    r_full = np.concatenate([-r_centers[::-1], r_centers])
+
+    h1 = fh["h_sinter"]
+    h2 = h1 + fh["h_iron_ore"]
+    h3 = h2 + fh["h_pellet"]
+
+    f1 = np.concatenate([h1[::-1], h1])
+    f2 = np.concatenate([h2[::-1], h2])
+    f3 = np.concatenate([h3[::-1], h3])
+
+    ymax_h = max(fh["max_h"], fh["h_mean"], 0.15)
+    ax.axhspan(-0.08 * ymax_h, 0.0, color="#E2E8F0", alpha=0.85, zorder=1)
+    ax.axhline(0.0, color="#334155", lw=1.6, zorder=2)
+
+    if shares["sinter"] > 0.0:
+        ax.fill_between(r_full, 0.0, f1, color=PLOT_COLORS["sinter"], alpha=0.82, zorder=3, label="Sinter")
+    if shares["iron_ore"] > 0.0:
+        ax.fill_between(r_full, f1, f2, color=PLOT_COLORS["iron_ore"], alpha=0.84, zorder=3, label="Ore")
+    if shares["pellet"] > 0.0:
+        ax.fill_between(r_full, f2, f3, color=PLOT_COLORS["pellet"], alpha=0.84, zorder=3, label="Pellet")
+
+    ax.plot(r_full, f3, color="#0F172A", lw=2.1, zorder=4, label="Heap Curve")
+    ax.axhline(
+        fh["h_mean"], color=C_BLUE, ls="-.", lw=1.3, zorder=4,
+        label=f"Mean ({fh['h_mean']:.2f} m)",
+    )
+
+    if shares["pellet"] > 0.0 and fh["pellet_roll_idx"] > 0.0:
+        fnr = np.concatenate([fh["h_noroll"][::-1], fh["h_noroll"]])
+        ax.plot(r_full, fnr, color="#0F766E", lw=1.4, ls=":", zorder=5, label="No-Roll Ref")
+        ymax_h = max(ymax_h, float(np.max(fh["h_noroll"])) if len(fh["h_noroll"]) else 0.0)
+
+    if base_data is not None and (base_data.get("flat_heaps") or {}).get("ferrous") is not None:
+        bfh = base_data["flat_heaps"]["ferrous"]
+        br = base_data["r_centers"]
+        br_full = np.concatenate([-br[::-1], br])
+        bh_full = np.concatenate([bfh["h_layer"][::-1], bfh["h_layer"]])
+        ax.plot(br_full, bh_full, color="#0D9488", lw=1.8, ls="--", zorder=5, label=cmp_tag)
+        ymax_h = max(ymax_h, bfh["max_h"])
+
+    ring_rs = [rg["drop_radius"] for rg in fh["rings"]]
+    if ring_rs:
+        ring_hs = np.interp(ring_rs, r_centers, h3)
+        ax.scatter(
+            ring_rs, ring_hs, color="#FACC15", edgecolor="#0F172A",
+            s=30, zorder=6, label="Ring Drop R",
+        )
+
+    ax.axvline(-r_throat, color="firebrick", lw=2.2)
+    ax.axvline(r_throat, color="firebrick", lw=2.2)
+    ax.axvline(0.0, color="#64748B", ls=":", lw=0.9)
+
+    ax.text(
+        0.02, 0.97,
+        f"Iron-Bearing: {fh['total_mass_kg']/1000:.2f} t | Peak: {fh['max_h']:.2f} m @ r={fh['peak_r']:.2f} m\n"
+        f"Ctr:{fh['h_center']:.2f}m | Wal:{fh['h_wall']:.2f}m | Slp:{fh.get('max_slope_deg', 0.0):.1f}/{fh.get('repose_deg', 32.0):.0f}d | R:{fh.get('round_len_m', 0.0):.2f}m",
+        transform=ax.transAxes, ha="left", va="top",
+        fontsize=6.6, fontweight="bold", color=C_NAVY,
+        bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#FDBA74", alpha=0.94),
+    )
+
+    ax.set_title("Iron-Bearing (Ferrous) Heap on Flat Surface", fontsize=9.1, fontweight="bold")
+    ax.set_xlabel("Wall (-R) to Center (0) to Wall (+R) [m]", fontsize=8.2)
+    ax.set_ylabel("Heap Height Above Flat Surface (m)", fontsize=8.2)
+    ax.set_xlim(-r_max_plot - 0.15, r_max_plot + 0.15)
+    ax.set_ylim(-0.08 * ymax_h, ymax_h * 1.40)
+    ax.tick_params(labelsize=7.7)
+    ax.grid(True, ls=":", alpha=0.55)
+    ax.legend(loc="upper right", fontsize=6.0, ncol=2)
+
+
 def draw_blt_chart(fig, data, chart_idx, base_data=None, base_name=""):
-    """Render BLT chart 0..7 onto the supplied Matplotlib Figure with full error protection."""
+    """Render BLT chart 0..9 onto the supplied Matplotlib Figure with full error protection."""
     title = CHART_NAMES[chart_idx] if 0 <= chart_idx < len(CHART_NAMES) else f"Chart {chart_idx + 1}"
     if data is None:
         _draw_chart_placeholder(
@@ -4069,6 +4726,10 @@ def draw_blt_chart(fig, data, chart_idx, base_data=None, base_name=""):
             _draw_blt_gas_flow(fig, data, base_data=base_data, cmp_tag=cmp_tag)
         elif chart_idx == 7:
             _draw_blt_polar_oc(fig, data)
+        elif chart_idx == 8:
+            _draw_blt_flat_coke_heap(fig, data, base_data=base_data, cmp_tag=cmp_tag)
+        elif chart_idx == 9:
+            _draw_blt_flat_ferrous_heap(fig, data, base_data=base_data, cmp_tag=cmp_tag)
         else:
             _draw_chart_placeholder(fig, title, "Unsupported BLT chart index.")
             return
@@ -4101,7 +4762,7 @@ def _draw_rist_diagram(fig, bf52_res, burden_res):
         for k in ("x_top", "y_top", "y_a", "slope", "y_x1")
     ):
         _draw_chart_placeholder(
-            fig, "9. Rist Operating Diagram",
+            fig, "11. Rist Operating Diagram",
             "Insufficient Blast / Top Gas / Assay inputs\nto construct the Rist operating line.",
         )
         return
@@ -4204,7 +4865,7 @@ def _draw_abp_thermal(fig, bf52_res, blt_data=None):
     all_t = [t for t in (p1, p2, c1) if t is not None and math.isfinite(t)] + [t for _, t in m_slots]
     if not all_t:
         _draw_chart_placeholder(
-            fig, "10. ABP Thermal Profile",
+            fig, "12. ABP Thermal Profile",
             "No Above-Burden Probe readings entered.\nEnter P1, C1, M1..M12, P2 in Tab 3 (Ops 52).",
         )
         return
@@ -4405,7 +5066,7 @@ def _draw_fuel_carbon_split(fig, burden_res, bf52_res):
     hm_t = burden_res.get("hm_ton", 0.0)
     if hm_t <= 1e-6:
         _draw_chart_placeholder(
-            fig, "12. Fuel & Carbon Split",
+            fig, "14. Fuel & Carbon Split",
             "Hot Metal production is zero.\nCheck metallic charge & Fe% inputs in Tab 1/2.",
         )
         return
@@ -4498,30 +5159,117 @@ def _draw_fuel_carbon_split(fig, burden_res, bf52_res):
     ax2.legend(loc="lower center", bbox_to_anchor=(0.5, -0.58), fontsize=5.9, ncol=4, frameon=False)
 
 
+
+def _draw_shift_trend(fig, cfg, burden_res, bf52_res):
+    """Chart 15: Multi-Shift Snapshot Trend (HM/Fuel, B2/DCI, RAFT/Health Score)."""
+    entries = load_shift_log()
+    p = cfg["params"]
+    v = bf52_res.get("vals", {}) if isinstance(bf52_res, dict) else {}
+
+    # Always append a virtual 'Live' point at the right edge for immediate comparison
+    pts = list(entries[-24:])
+    pts.append({
+        "label": "LIVE",
+        "hm_day": burden_res.get("hm_day"),
+        "b2": burden_res.get("b2"),
+        "fuel_rate": burden_res.get("fuel_rate"),
+        "raft": v.get("r01"),
+        "dci": v.get("r31"),
+        "health_score": compute_furnace_health(cfg, burden_res, bf52_res).get("score", 0),
+        "_live": True,
+    })
+
+    xs = np.arange(len(pts))
+    labels = [pt.get("label", str(i + 1))[-11:] for i, pt in enumerate(pts)]
+    hm_y = [pt.get("hm_day") if pt.get("hm_day") is not None else np.nan for pt in pts]
+    fl_y = [pt.get("fuel_rate") if pt.get("fuel_rate") is not None else np.nan for pt in pts]
+    b2_y = [pt.get("b2") if pt.get("b2") is not None else np.nan for pt in pts]
+    dc_y = [pt.get("dci") if pt.get("dci") is not None else np.nan for pt in pts]
+    rf_y = [pt.get("raft") if pt.get("raft") is not None else np.nan for pt in pts]
+    hs_y = [pt.get("health_score") if pt.get("health_score") is not None else np.nan for pt in pts]
+
+    gs = gridspec.GridSpec(3, 1, figure=fig, hspace=0.40)
+    ax1 = fig.add_subplot(gs[0, 0])
+    ax2 = fig.add_subplot(gs[1, 0])
+    ax3 = fig.add_subplot(gs[2, 0])
+
+    # Panel 1: HM t/d & Fuel Rate
+    ax1.plot(xs, hm_y, "-o", color=C_BLUE, lw=1.6, ms=4, label="HM (t/d)")
+    ax1.set_ylabel("HM t/d", fontsize=7.5, color=C_BLUE, fontweight="bold")
+    ax1.tick_params(axis="y", labelsize=6.8, colors=C_BLUE)
+    ax1.tick_params(axis="x", labelbottom=False)
+    ax1.grid(True, alpha=0.25)
+    ax1b = ax1.twinx()
+    ax1b.plot(xs, fl_y, "--s", color=C_AMBER, lw=1.4, ms=3.5, label="Fuel (kg/t)")
+    ax1b.set_ylabel("Fuel kg/t", fontsize=7.5, color=C_AMBER, fontweight="bold")
+    ax1b.tick_params(axis="y", labelsize=6.8, colors=C_AMBER)
+    n_log = len(entries)
+    sub_hdr = (
+        f"Shift Trend ({n_log} logged + LIVE)"
+        if n_log > 0
+        else "Shift Trend (LIVE only — tap LOG SHIFT to build history)"
+    )
+    ax1.set_title(sub_hdr, fontsize=8.4, fontweight="bold", color=C_NAVY)
+
+    # Panel 2: Slag B2 & Deadman DCI
+    ax2.axhspan(p["b2_min"], p["b2_max"], color="#DCFCE7", alpha=0.55)
+    ax2.plot(xs, b2_y, "-o", color=C_GREEN, lw=1.6, ms=4, label="Slag B2")
+    ax2.set_ylabel("Slag B2", fontsize=7.5, color=C_GREEN, fontweight="bold")
+    ax2.tick_params(axis="y", labelsize=6.8, colors=C_GREEN)
+    ax2.tick_params(axis="x", labelbottom=False)
+    ax2.grid(True, alpha=0.25)
+    ax2b = ax2.twinx()
+    ax2b.plot(xs, dc_y, "--^", color=C_PURPLE, lw=1.4, ms=3.8, label="DCI (C)")
+    ax2b.set_ylabel("DCI (C)", fontsize=7.5, color=C_PURPLE, fontweight="bold")
+    ax2b.tick_params(axis="y", labelsize=6.8, colors=C_PURPLE)
+
+    # Panel 3: RAFT & Health Score
+    ax3.axhspan(p["raft_min_c"], p["raft_max_c"], color="#EFF6FF", alpha=0.6)
+    ax3.plot(xs, rf_y, "-o", color=C_RED, lw=1.6, ms=4, label="RAFT (C)")
+    ax3.set_ylabel("RAFT (C)", fontsize=7.5, color=C_RED, fontweight="bold")
+    ax3.tick_params(axis="y", labelsize=6.8, colors=C_RED)
+    ax3.grid(True, alpha=0.25)
+    ax3b = ax3.twinx()
+    ax3b.plot(xs, hs_y, "-d", color=C_NAVY, lw=1.4, ms=3.5, label="Health /100")
+    ax3b.set_ylim(0, 105)
+    ax3b.set_ylabel("Score", fontsize=7.5, color=C_NAVY, fontweight="bold")
+    ax3b.tick_params(axis="y", labelsize=6.8, colors=C_NAVY)
+
+    step = max(1, len(xs) // 5)
+    tick_idx = list(range(0, len(xs), step))
+    if (len(xs) - 1) not in tick_idx:
+        tick_idx.append(len(xs) - 1)
+    ax3.set_xticks(tick_idx)
+    ax3.set_xticklabels([labels[i] for i in tick_idx], fontsize=6.5, rotation=22, ha="right")
+
+
 def draw_any_chart(fig, chart_idx, cfg, burden_res, bf52_res, blt_data=None, base_blt=None, base_name=""):
     """
-    Unified 12-chart dispatcher:
-      - 0..7 : BLT Physics Charts (Part 6)
-      - 8    : Rist Operating Diagram
-      - 9    : ABP Radial Thermal Profile vs. BLT Gas Velocity
-      - 10   : Slag Fluidity Window & Flux Advisor Bars
-      - 11   : Fuel Rate, Carbon Input & Sulphur Share Breakdown
+    Unified 15-chart dispatcher:
+      - 0..9 : BLT Physics Charts (incl. Flat-Surface Carbon & Iron Heaps)
+      - 10   : Rist Operating Diagram
+      - 11   : ABP Radial Thermal Profile vs. BLT Gas Velocity
+      - 12   : Slag Fluidity Window & Flux Advisor Bars
+      - 13   : Fuel Rate, Carbon Input & Sulphur Share Breakdown
+      - 14   : Multi-Shift Snapshot Trend Log
     """
-    if 0 <= chart_idx <= 7:
+    if 0 <= chart_idx < BLT_CHART_COUNT:
         draw_blt_chart(fig, blt_data, chart_idx, base_data=base_blt, base_name=base_name)
         return
 
     title = CHART_NAMES[chart_idx] if 0 <= chart_idx < len(CHART_NAMES) else f"Chart {chart_idx + 1}"
     fig.clear()
     try:
-        if chart_idx == 8:
+        if chart_idx == 10:
             _draw_rist_diagram(fig, bf52_res, burden_res)
-        elif chart_idx == 9:
-            _draw_abp_thermal(fig, bf52_res, blt_data=blt_data)
-        elif chart_idx == 10:
-            _draw_slag_window(fig, cfg, burden_res)
         elif chart_idx == 11:
+            _draw_abp_thermal(fig, bf52_res, blt_data=blt_data)
+        elif chart_idx == 12:
+            _draw_slag_window(fig, cfg, burden_res)
+        elif chart_idx == 13:
             _draw_fuel_carbon_split(fig, burden_res, bf52_res)
+        elif chart_idx == 14:
+            _draw_shift_trend(fig, cfg, burden_res, bf52_res)
         else:
             _draw_chart_placeholder(fig, title, "Unsupported chart index.")
             return
@@ -4529,14 +5277,17 @@ def draw_any_chart(fig, chart_idx, cfg, burden_res, bf52_res, blt_data=None, bas
         _draw_chart_placeholder(fig, title, f"Chart render note:\n{exc}")
         return
 
-    if chart_idx in (8, 9):
+    if chart_idx in (10, 11):
         try:
             fig.tight_layout(pad=0.8)
         except Exception:
             pass
     else:
         try:
-            fig.subplots_adjust(left=0.14, right=0.96, top=0.90, bottom=0.19 if chart_idx == 11 else 0.14)
+            if chart_idx == 14:
+                fig.subplots_adjust(left=0.14, right=0.86, top=0.91, bottom=0.16)
+            else:
+                fig.subplots_adjust(left=0.14, right=0.96, top=0.90, bottom=0.19 if chart_idx == 13 else 0.14)
         except Exception:
             pass
 
@@ -4563,7 +5314,7 @@ def render_chart_png_bytes(
 
 
 # ==============================================================================
-# PART 8: UNIFIED REPORTS, 1-PAGE BURDEN PDF, 15-PAGE MASTER SHIFT PDF & PNGs
+# PART 8: UNIFIED REPORTS, 1-PAGE BURDEN PDF, 18-PAGE MASTER SHIFT PDF & PNGs
 # ==============================================================================
 def _xml_esc(text):
     """Escape text for ReportLab Paragraph XML markup."""
@@ -4610,7 +5361,7 @@ def _wrap_lines(text, width=64):
     return out
 
 
-def safe_file_tag(raw, fallback="RML6"):
+def safe_file_tag(raw, fallback="BF"):
     cleaned = "".join(ch if ch.isalnum() else "_" for ch in str(raw).strip()).strip("_")
     return cleaned or fallback
 
@@ -4632,9 +5383,8 @@ def build_unified_text_report(
     now_str = datetime.datetime.now().strftime("%d-%b-%Y %H:%M")
 
     lines = [
-        f"=== BF RML#6 MASTER SUITE v{APP_VERSION} ===",
+        f"=== BF MASTER SUITE v{APP_VERSION} ===",
         f"Date   : {now_str}",
-        f"Charge : {meta.get('charge_no', '-')}",
         f"Plant  : {ascii_clean(meta.get('plant_name', ''))[:28]}",
         f"WV/Thr : {safe_float(p.get('working_vol_m3')):.0f}m3 | "
         f"{safe_float(p.get('throat_dia_m')):.2f}m",
@@ -4811,8 +5561,7 @@ def _export_burden_pdf_reportlab(cfg, r, bf52_res, filepath):
     navy, slate, ice, zebra, gridc = (colors.HexColor(x) for x in ("#162B49", "#2B5468", "#DAE8F6", "#F5F7FA", "#C5CDD8"))
 
     now_str = datetime.datetime.now().strftime("%d-%b-%Y %H:%M")
-    plant = _xml_esc(cfg["meta"].get("plant_name", "BLAST FURNACE RML#6"))
-    chrg = _xml_esc(cfg["meta"].get("charge_no", ""))
+    plant = _xml_esc(cfg["meta"].get("plant_name", "BLAST FURNACE"))
     pc = r["pci"]
     v = bf52_res.get("vals", {}) if isinstance(bf52_res, dict) else {}
     elems = []
@@ -4820,7 +5569,7 @@ def _export_burden_pdf_reportlab(cfg, r, bf52_res, filepath):
     banner = Table([
         [Paragraph(f"{plant} - BURDEN SHEET", s_t)],
         [Paragraph(
-            f"Charge: {chrg} | Date: {now_str} | Metallic: {safe_float(cfg['meta']['total_metallic_kg']):,.0f} kg | "
+            f"Date: {now_str} | Metallic: {safe_float(cfg['meta']['total_metallic_kg']):,.0f} kg | "
             f"Rate: {safe_float(cfg['meta']['charge_rate_hr']):.2f} ch/hr | "
             f"PCI: {pc['wet_kg_hr']:,.1f} kg/hr ({pc['wet_kg_ch']:,.1f} kg/ch)", s_s,
         )],
@@ -5004,8 +5753,7 @@ def _export_burden_pdf_reportlab(cfg, r, bf52_res, filepath):
 def _export_burden_pdf_pure_python(cfg, r, bf52_res, filepath):
     """Zero-dependency pure-Python PDF 1.4 generator (works natively in Android APK)."""
     now_str = datetime.datetime.now().strftime("%d-%b-%Y %H:%M")
-    plant = ascii_clean(cfg["meta"].get("plant_name", "BLAST FURNACE RML#6"))
-    chrg = ascii_clean(cfg["meta"].get("charge_no", ""))
+    plant = ascii_clean(cfg["meta"].get("plant_name", "BLAST FURNACE"))
     t = r["tot"]
     hm_t = r["hm_ton"] if r["hm_ton"] > 0.0 else 1.0
     pc = r["pci"]
@@ -5013,7 +5761,7 @@ def _export_burden_pdf_pure_python(cfg, r, bf52_res, filepath):
 
     lines = [
         f"{plant} - BURDEN SHEET",
-        f"Charge: {chrg} | Date: {now_str} | Metallic: {safe_float(cfg['meta']['total_metallic_kg']):,.0f} kg | Rate: {safe_float(cfg['meta']['charge_rate_hr']):.2f} ch/hr",
+        f"Date: {now_str} | Metallic: {safe_float(cfg['meta']['total_metallic_kg']):,.0f} kg | Rate: {safe_float(cfg['meta']['charge_rate_hr']):.2f} ch/hr",
         "=" * 94,
         f"HM: {r['hm_kg']:,.1f} kg | Slag: {r['slag_vol']:.1f} kg/t | B2: {r['b2']:.3f} | S Slag: {r['s_slag_pct']:.2f}% | Fuel: {r['fuel_rate']:.1f} | C: {r['carbon_rate']:.1f}",
         "=" * 94,
@@ -5095,8 +5843,7 @@ def _render_pdf_cover_page(cfg, r, bf52_res, health):
     ax.axis("off")
 
     now_str = datetime.datetime.now().strftime("%d-%b-%Y %H:%M")
-    plant = ascii_clean(cfg["meta"].get("plant_name", "RASHMI GROUP - BLAST FURNACE RML#6"))
-    chrg = ascii_clean(cfg["meta"].get("charge_no", "-"))
+    plant = ascii_clean(cfg["meta"].get("plant_name", "BLAST FURNACE"))
     v = bf52_res.get("vals", {})
     pc = r["pci"]
 
@@ -5104,7 +5851,7 @@ def _render_pdf_cover_page(cfg, r, bf52_res, health):
     ax.text(0.04, 0.952, f"{plant[:46]}", fontsize=12.5, fontweight="bold", color="white", va="center")
     ax.text(
         0.04, 0.916,
-        f"MASTER SHIFT HANDOVER REPORT (v{APP_VERSION})  |  Charge: {chrg}  |  {now_str}",
+        f"MASTER SHIFT HANDOVER REPORT (v{APP_VERSION})  |  {now_str}",
         fontsize=8.0, color="#DCE8F5", va="center",
     )
 
@@ -5205,7 +5952,7 @@ def _render_pdf_cover_page(cfg, r, bf52_res, health):
 
     ax.text(
         0.5, 0.014,
-        "Generated offline by Blast Furnace RML#6 Unified Master Suite (Android APK)",
+        "Generated offline by Blast Furnace Unified Master Suite (Android APK)",
         fontsize=6.5, color=C_MUTED, ha="center", va="center",
     )
     return fig
@@ -5221,7 +5968,7 @@ def _render_pdf_data_page(cfg, r, bf52_res):
     ax.axis("off")
 
     top_lines = [
-        f"PAGE 2: RAW MATERIALS, BLEND CHEMISTRY & ALL 52 FORMULAS  |  Charge: {ascii_clean(cfg['meta'].get('charge_no', ''))}",
+        "PAGE 2: RAW MATERIALS, BLEND CHEMISTRY & ALL 52 FORMULAS",
         "=" * 96,
         f"{'Material':<18} {'Wet kg':>8} {'Dry kg':>8} {'Fe kg':>8} {'CaO':>7} {'MgO':>6} {'SiO2':>7} {'Al2O3':>7} {'S kg':>6} {'C kg':>7} {'Vol':>5}",
         "-" * 96,
@@ -5387,11 +6134,11 @@ def export_master_shift_pdf(
     filepath, base_blt=None, base_name=""
 ):
     """
-    Export the complete 15-page Master Shift Handover PDF:
+    Export the complete 18-page Master Shift Handover PDF:
       - Page 1     : Executive Cover, 6 KPIs, 14-Rule Health Audit & Shift Recommendations
       - Page 2     : Raw Material Distribution, Weighted Blends & All 52 Process Formulas
       - Page 3     : BLT Summary, Drift/ASC, Radial Zones, A/B Delta & Ring Tables
-      - Pages 4-15 : All 12 Charts (BLT 1-8 + Rist, ABP, Slag Window, Fuel/Carbon Split)
+      - Pages 4-18 : All 15 Charts (BLT 1-10 + Rist, ABP, Slag, Fuel/Carbon, Shift Trend)
     """
     os.makedirs(os.path.dirname(filepath) or ".", exist_ok=True)
     page_count = 0
@@ -5422,14 +6169,15 @@ def export_master_shift_pdf(
 
 
 def export_all_charts_png(cfg, burden_res, bf52_res, blt_data, out_dir=None, base_blt=None, base_name=""):
-    """Export all 12 charts as crisp standalone PNGs into the exports directory."""
-    target_dir = out_dir or os.path.join(get_export_dir(), "Charts_12")
+    """Export all 15 charts as crisp standalone PNGs into the exports directory."""
+    target_dir = out_dir or os.path.join(get_export_dir(), "Charts_15")
     os.makedirs(target_dir, exist_ok=True)
     file_tags = [
         "01_blt_trajectories", "02_drop_sl_drift", "03_hopper_ring_mass",
         "04_burden_heap", "05_mix_segregation", "06_radial_oc",
-        "07_ergun_gas_flow", "08_polar_oc_map", "09_rist_diagram",
-        "10_abp_thermal_profile", "11_slag_window_flux", "12_fuel_carbon_split",
+        "07_ergun_gas_flow", "08_polar_oc_map", "09_carbon_heap_flat",
+        "10_iron_heap_flat", "11_rist_diagram", "12_abp_thermal_profile",
+        "13_slag_window_flux", "14_fuel_carbon_split", "15_shift_trend_log",
     ]
     export_fig = Figure(figsize=(7.2, 5.5), dpi=175)
     FigureCanvasAgg(export_fig)
@@ -5446,9 +6194,2220 @@ def export_report_txt(cfg, report_text, out_dir=None):
     """Save the unified narrow monospace shift report as a timestamped .txt file."""
     target_dir = out_dir or get_export_dir()
     os.makedirs(target_dir, exist_ok=True)
-    ch_tag = safe_file_tag(cfg["meta"].get("charge_no", "Shift"), "Shift")
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
-    path = os.path.join(target_dir, f"BF_RML6_{ch_tag}_{ts}_Report.txt")
+    path = os.path.join(target_dir, f"BF_Master_{ts}_Report.txt")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(report_text)
     return path
+# ==============================================================================
+# PART 9: UNIT CONVERTER LAB, SI PREFIX SCALE (q..Q) & SI <-> CGS ENGINE
+# ==============================================================================
+_C0_SI = 2.99792458e8               # Speed of light in m/s (exact 2019 SI)
+_C_CM = _C0_SI * 100.0              # Speed of light in cm/s
+_C2_E5 = (_C0_SI ** 2) * 1e-5       # 8.987551787368176e11 (statOhm -> Ohm, F -> statF)
+
+# All 24 official BIPM SI prefixes (incl. 2022 r/q/R/Q) + base unit (10^0)
+SI_PREFIX_LIST = [
+    ("quecto", "q",  -30),
+    ("ronto",  "r",  -27),
+    ("yocto",  "y",  -24),
+    ("zepto",  "z",  -21),
+    ("atto",   "a",  -18),
+    ("femto",  "f",  -15),
+    ("pico",   "p",  -12),
+    ("nano",   "n",   -9),
+    ("micro",  "µ",   -6),
+    ("milli",  "m",   -3),
+    ("centi",  "c",   -2),
+    ("deci",   "d",   -1),
+    ("(base)", "",     0),
+    ("deca",   "da",   1),
+    ("hecto",  "h",    2),
+    ("kilo",   "k",    3),
+    ("mega",   "M",    6),
+    ("giga",   "G",    9),
+    ("tera",   "T",   12),
+    ("peta",   "P",   15),
+    ("exa",    "E",   18),
+    ("zetta",  "Z",   21),
+    ("yotta",  "Y",   24),
+    ("ronna",  "R",   27),
+    ("quetta", "Q",   30),
+]
+
+SI_PREFIX_BY_SYM = {sym: (name, exp) for name, sym, exp in SI_PREFIX_LIST}
+SI_BASE_CHOICES = ["m", "g", "s", "W", "Pa", "J", "N", "Hz", "V", "A", "Ohm", "F", "L", "T", "B"]
+
+# Dimensionally pure conversion registry (General, Physics, Thermal, EM, CGS & BF Plant)
+UNIT_CATEGORIES = {
+    "Length": {
+        "base": "m",
+        "note": "Exact SI / Int'l definitions (1 in = 25.4 mm, 1 m = 100 cm).",
+        "units": [
+            ("pm", 1e-12), ("Å", 1e-10), ("nm", 1e-9), ("µm", 1e-6),
+            ("mm", 1e-3), ("cm", 1e-2), ("dm", 1e-1), ("m", 1.0),
+            ("km", 1e3), ("Mm", 1e6), ("Gm", 1e9),
+            ("in", 0.0254), ("ft", 0.3048), ("yd", 0.9144),
+            ("mi", 1609.344), ("nmi", 1852.0),
+        ],
+    },
+    "Pressure": {
+        "base": "Pa",
+        "note": "1 bar = 100 kPa = 1,019.72 g/cm² = 10.197 t/m²; 1 Pa = 10 Ba (CGS).",
+        "units": [
+            ("nPa", 1e-9), ("µPa", 1e-6), ("mPa", 1e-3), ("Ba (dyn/cm²)", 0.1),
+            ("Pa", 1.0), ("hPa/mbar", 100.0), ("kPa", 1e3), ("MPa", 1e6), ("GPa", 1e9),
+            ("bar", 1e5), ("atm", 101325.0), ("psi", 6894.757293168361),
+            ("kgf/cm²", 98066.5), ("g/cm²", 98.0665), ("t/m²", 9806.65),
+            ("mmHg/Torr", 101325.0 / 760.0), ("mmH2O", 9.80665),
+            ("inH2O", 249.08890833333333), ("inHg", 3386.388640341),
+        ],
+    },
+    "Temperature": {
+        "base": "K",
+        "special": "temp",
+        "note": "Absolute scales. Intervals: 1 d°C = 1 dK = 1.8 d°F = 1.8 d°R.",
+        "units": [("°C", None), ("°F", None), ("K", None), ("°R", None)],
+    },
+    "Mass": {
+        "base": "kg",
+        "note": "1 kg = 1,000 g (CGS); Metric ton (t) = 1,000 kg; Short ton = 2,000 lb.",
+        "units": [
+            ("ng", 1e-12), ("µg", 1e-9), ("mg", 1e-6), ("g", 1e-3),
+            ("kg", 1.0), ("quintal", 100.0), ("t", 1000.0), ("kt", 1e6), ("Mt", 1e9),
+            ("oz", 0.028349523125), ("lb", 0.45359237),
+            ("ST (US)", 907.18474), ("LT (UK)", 1016.0469088),
+            ("slug", 14.5939029372), ("u (amu)", 1.66053906892e-27),
+        ],
+    },
+    "Mass Flow": {
+        "base": "kg/s",
+        "note": "Matches BF PCI (kg/hr), Steam (t/hr) & HM output (t/day).",
+        "units": [
+            ("mg/s", 1e-6), ("g/s", 1e-3), ("kg/s", 1.0),
+            ("kg/min", 1.0 / 60.0), ("kg/hr", 1.0 / 3600.0),
+            ("t/hr", 1000.0 / 3600.0), ("t/day", 1000.0 / 86400.0),
+            ("t/yr", 1000.0 / (86400.0 * 365.0)),
+            ("lb/s", 0.45359237), ("lb/min", 0.45359237 / 60.0),
+            ("lb/hr", 0.45359237 / 3600.0), ("ST/day", 907.18474 / 86400.0),
+        ],
+    },
+    "Vol. Flow": {
+        "base": "m³/s",
+        "note": "Use BF Live sub-tab for Nm³ <-> Actual m³ at T, P.",
+        "units": [
+            ("cm³/s", 1e-6), ("L/s", 1e-3), ("L/min", 1e-3 / 60.0),
+            ("L/hr", 1e-3 / 3600.0), ("m³/s", 1.0), ("m³/min", 1.0 / 60.0),
+            ("m³/hr", 1.0 / 3600.0), ("Th m³/hr", 1000.0 / 3600.0),
+            ("CFM", (0.3048 ** 3) / 60.0), ("ft³/s", 0.3048 ** 3),
+            ("GPM (US)", 0.003785411784 / 60.0),
+        ],
+    },
+    "Energy": {
+        "base": "J",
+        "note": "1 J = 10^7 erg (CGS); thermochemical cal = 4.184 J; exact eV.",
+        "units": [
+            ("eV", 1.602176634e-19), ("keV", 1.602176634e-16),
+            ("MeV", 1.602176634e-13), ("GeV", 1.602176634e-10),
+            ("erg", 1e-7), ("nJ", 1e-9), ("µJ", 1e-6), ("mJ", 1e-3),
+            ("J", 1.0), ("kJ", 1e3), ("MJ", 1e6), ("GJ", 1e9),
+            ("cal", 4.184), ("kcal", 4184.0), ("Gcal", 4.184e9),
+            ("BTU", 1055.05585262), ("MMBTU", 1.05505585262e9),
+            ("Wh", 3600.0), ("kWh", 3.6e6), ("MWh", 3.6e9),
+            ("ft·lbf", 1.3558179483314),
+        ],
+    },
+    "Power": {
+        "base": "W",
+        "note": "1 W = 10^7 erg/s (CGS); 1 hp = 745.70 W; 1 PS = 735.50 W.",
+        "units": [
+            ("nW", 1e-9), ("erg/s", 1e-7), ("µW", 1e-6), ("mW", 1e-3),
+            ("W", 1.0), ("kW", 1e3), ("MW", 1e6), ("GW", 1e9),
+            ("hp", 745.69987158227), ("PS", 735.49875),
+            ("kcal/hr", 4184.0 / 3600.0), ("BTU/hr", 1055.05585262 / 3600.0),
+            ("TR", 3516.8528420667),
+        ],
+    },
+    "Specific Energy": {
+        "base": "J/kg",
+        "note": "PCI coal GCV / calorific value comparisons.",
+        "units": [
+            ("J/kg", 1.0), ("kJ/kg", 1e3), ("MJ/kg", 1e6),
+            ("cal/g", 4184.0), ("kcal/kg", 4184.0),
+            ("BTU/lb", 2326.0), ("kWh/t", 3600.0), ("MWh/t", 3.6e6),
+        ],
+    },
+    "Specific Heat": {
+        "base": "J/(kg·K)",
+        "note": "Matches BF Params Cp values (kcal/kg·°C) & CGS erg/(g·K).",
+        "units": [
+            ("erg/(g·K)", 1e-4), ("J/(kg·K)", 1.0), ("kJ/(kg·K)", 1000.0),
+            ("cal/(g·°C)", 4184.0), ("kcal/(kg·°C)", 4184.0),
+            ("BTU/(lb·°F)", 4186.8),
+        ],
+    },
+    "Thermal Cond.": {
+        "base": "W/(m·K)",
+        "note": "BF refractory stave heat transfer; 1 W/(m·K) = 10^5 erg/(s·cm·K).",
+        "units": [
+            ("erg/(s·cm·K)", 1e-5), ("mW/(m·K)", 1e-3), ("W/(m·K)", 1.0),
+            ("kW/(m·K)", 1e3), ("kcal/(h·m·°C)", 4184.0 / 3600.0),
+            ("cal/(s·cm·°C)", 418.4), ("BTU/(h·ft·°F)", 1.7307346664),
+        ],
+    },
+    "Heat Flux": {
+        "base": "W/m²",
+        "note": "BF stave cooling load: 1 kW/m² = 10^6 erg/(s·cm²).",
+        "units": [
+            ("erg/(s·cm²)", 1e-3), ("W/m²", 1.0), ("kW/m²", 1e3),
+            ("MW/m²", 1e6), ("kcal/(h·m²)", 4184.0 / 3600.0),
+            ("BTU/(h·ft²)", 3.15459074506),
+        ],
+    },
+    "Force": {
+        "base": "N",
+        "note": "1 N = 10^5 dyn (CGS); standard gravity g_n = 9.80665 m/s².",
+        "units": [
+            ("nN", 1e-9), ("µN", 1e-6), ("dyn", 1e-5), ("mN", 1e-3),
+            ("N", 1.0), ("kN", 1e3), ("MN", 1e6), ("GN", 1e9),
+            ("gf", 0.00980665), ("kgf", 9.80665), ("tf", 9806.65),
+            ("lbf", 4.4482216152605), ("kip", 4448.2216152605),
+        ],
+    },
+    "Torque": {
+        "base": "N·m",
+        "note": "1 N·m = 10^7 dyn·cm (CGS); BLT gearbox & chute drive sizing.",
+        "units": [
+            ("dyn·cm", 1e-7), ("mN·m", 1e-3), ("N·cm", 0.01),
+            ("N·m", 1.0), ("kN·m", 1e3),
+            ("kgf·m", 9.80665), ("kgf·cm", 0.0980665),
+            ("lbf·ft", 1.3558179483314), ("lbf·in", 1.3558179483314 / 12.0),
+        ],
+    },
+    "Acceleration": {
+        "base": "m/s²",
+        "note": "1 Gal = 1 cm/s² = 0.01 m/s² (CGS); g_n = 9.80665 m/s².",
+        "units": [
+            ("mGal", 1e-5), ("Gal (cm/s²)", 1e-2), ("m/s²", 1.0),
+            ("ft/s²", 0.3048), ("g_n", 9.80665),
+        ],
+    },
+    "Momentum": {
+        "base": "kg·m/s",
+        "note": "1 kg·m/s = 10^5 g·cm/s (CGS).",
+        "units": [
+            ("g·cm/s", 1e-5), ("kg·m/s", 1.0), ("N·s", 1.0), ("lbf·s", 4.4482216152605),
+        ],
+    },
+    "Moment of Inertia": {
+        "base": "kg·m²",
+        "note": "1 kg·m² = 10^7 g·cm² (BLT rotor / chute inertia).",
+        "units": [
+            ("g·cm²", 1e-7), ("kg·m²", 1.0), ("lb·ft²", 0.45359237 * (0.3048 ** 2)),
+        ],
+    },
+    "Density": {
+        "base": "kg/m³",
+        "note": "1 t/m³ = 1 g/cm³ (CGS) = 1,000 kg/m³.",
+        "units": [
+            ("g/m³", 1e-3), ("kg/m³", 1.0), ("g/L", 1.0),
+            ("g/cm³", 1000.0), ("t/m³", 1000.0), ("kg/L", 1000.0),
+            ("lb/ft³", 16.01846337396), ("lb/in³", 27679.9047102),
+            ("lb/gal(US)", 119.826427317),
+        ],
+    },
+    "Velocity": {
+        "base": "m/s",
+        "note": "Includes cm/s (CGS), cm/min & m/hr for BLT burden descent speeds.",
+        "units": [
+            ("nm/s", 1e-9), ("µm/s", 1e-6), ("mm/s", 1e-3), ("cm/s", 1e-2),
+            ("cm/min", 0.01 / 60.0), ("m/hr", 1.0 / 3600.0),
+            ("m/min", 1.0 / 60.0), ("m/s", 1.0), ("km/hr", 1.0 / 3.6),
+            ("km/s", 1000.0), ("ft/s", 0.3048), ("ft/min", 0.3048 / 60.0),
+            ("mph", 0.44704), ("knot", 1852.0 / 3600.0), ("Mach (SL)", 340.29),
+        ],
+    },
+    "Viscosity": {
+        "base": "Pa·s",
+        "note": "Dynamic viscosity: 1 Pa·s = 10 P (poise). BFG @ 160°C ~ 22 µPa·s.",
+        "units": [
+            ("nPa·s", 1e-9), ("µPa·s", 1e-6), ("mPa·s/cP", 1e-3),
+            ("P (poise)", 0.1), ("Pa·s", 1.0),
+            ("lb/(ft·s)", 1.48816394357), ("lb/(ft·hr)", 1.48816394357 / 3600.0),
+        ],
+    },
+    "Kinematic Visc.": {
+        "base": "m²/s",
+        "note": "1 St (stokes) = 1 cm²/s = 10^-4 m²/s; 1 cSt = 1 mm²/s.",
+        "units": [
+            ("cSt (mm²/s)", 1e-6), ("St (cm²/s)", 1e-4), ("m²/s", 1.0), ("ft²/s", 0.3048 ** 2),
+        ],
+    },
+    "Surface Tension": {
+        "base": "N/m",
+        "note": "1 dyn/cm = 1 erg/cm² = 1 mN/m = 10^-3 N/m.",
+        "units": [
+            ("dyn/cm", 1e-3), ("mN/m", 1e-3), ("N/m", 1.0), ("lbf/in", 4.4482216152605 / 0.0254),
+        ],
+    },
+    "Area": {
+        "base": "m²",
+        "note": "Throat/belly cross-sections, tuyere orifice & land area.",
+        "units": [
+            ("nm²", 1e-18), ("µm²", 1e-12), ("mm²", 1e-6), ("cm²", 1e-4),
+            ("m²", 1.0), ("are", 100.0), ("ha", 1e4), ("km²", 1e6),
+            ("in²", 0.0254 ** 2), ("ft²", 0.3048 ** 2), ("yd²", 0.9144 ** 2),
+            ("acre", 4046.8564224), ("mi²", 1609.344 ** 2),
+        ],
+    },
+    "Volume": {
+        "base": "m³",
+        "note": "Working volume, hopper capacity & liquid tanks (1 m³ = 10^6 cm³).",
+        "units": [
+            ("mm³", 1e-9), ("mL/cm³", 1e-6), ("cL", 1e-5), ("L/dm³", 1e-3),
+            ("m³", 1.0), ("in³", 0.0254 ** 3), ("ft³", 0.3048 ** 3),
+            ("yd³", 0.9144 ** 3), ("US gal", 0.003785411784),
+            ("UK gal", 0.00454609), ("bbl (oil)", 0.158987294928),
+        ],
+    },
+    "Specific Load": {
+        "base": "kg/t",
+        "note": "Assays, ppm, alkali/S loads & US short-ton rates.",
+        "units": [
+            ("ppb", 1e-6), ("ppm (g/t)", 1e-3), ("kg/t", 1.0),
+            ("wt%", 10.0), ("lb/ST", 0.5), ("lb/LT", 1.0 / 2.24),
+            ("ratio", 1000.0),
+        ],
+    },
+    "Time": {
+        "base": "s",
+        "note": "Full span from femtoseconds (fs) to years (365d).",
+        "units": [
+            ("fs", 1e-15), ("ps", 1e-12), ("ns", 1e-9), ("µs", 1e-6),
+            ("ms", 1e-3), ("s", 1.0), ("min", 60.0), ("hr", 3600.0),
+            ("d", 86400.0), ("wk", 604800.0), ("yr (365d)", 31536000.0),
+        ],
+    },
+    "Frequency": {
+        "base": "Hz",
+        "note": "Includes RPM & rad/s for rotating BLT chutes & blowers.",
+        "units": [
+            ("mHz", 1e-3), ("Hz", 1.0), ("kHz", 1e3), ("MHz", 1e6),
+            ("GHz", 1e9), ("THz", 1e12), ("RPM", 1.0 / 60.0),
+            ("rad/s", 1.0 / (2.0 * math.pi)), ("deg/s", 1.0 / 360.0),
+        ],
+    },
+    "Angle": {
+        "base": "rad",
+        "note": "Chute tilt angles, repose slopes & trigonometry.",
+        "units": [
+            ("arcsec", math.pi / 648000.0), ("arcmin", math.pi / 10800.0),
+            ("mrad", 1e-3), ("deg", math.pi / 180.0),
+            ("grad", math.pi / 200.0), ("rad", 1.0),
+            ("rev", 2.0 * math.pi),
+        ],
+    },
+    "Electric Charge": {
+        "base": "C",
+        "note": "CGS-ESU/Gaussian: statC (Fr); CGS-EMU: abC = 10 C.",
+        "units": [
+            ("statC (Fr)", 1.0 / (_C_CM / 10.0)), ("pC", 1e-12), ("nC", 1e-9),
+            ("µC", 1e-6), ("mC", 1e-3), ("C", 1.0), ("abC", 10.0), ("A·h", 3600.0),
+        ],
+    },
+    "Voltage": {
+        "base": "V",
+        "note": "Thermocouple mV to HV; includes CGS statV & abV.",
+        "units": [
+            ("pV", 1e-12), ("nV", 1e-9), ("abV", 1e-8), ("µV", 1e-6),
+            ("mV", 1e-3), ("V", 1.0), ("statV", _C_CM * 1e-8),
+            ("kV", 1e3), ("MV", 1e6), ("GV", 1e9),
+        ],
+    },
+    "Current": {
+        "base": "A",
+        "note": "4-20 mA loops to feeders; includes CGS statA & abA (Bi).",
+        "units": [
+            ("pA", 1e-12), ("statA", 1.0 / (_C_CM / 10.0)), ("nA", 1e-9),
+            ("µA", 1e-6), ("mA", 1e-3), ("A", 1.0), ("abA (Bi)", 10.0),
+            ("kA", 1e3), ("MA", 1e6),
+        ],
+    },
+    "Electric Field": {
+        "base": "V/m",
+        "note": "1 statV/cm = 29,979.25 V/m (Gaussian/ESU).",
+        "units": [
+            ("abV/cm", 1e-6), ("V/m", 1.0), ("V/cm", 100.0),
+            ("kV/m", 1e3), ("statV/cm", _C_CM * 1e-6),
+        ],
+    },
+    "Resistance": {
+        "base": "Ohm",
+        "note": "1 abOhm = 1 nOhm (EMU); 1 statOhm ~ 8.988×10^11 Ohm (ESU).",
+        "units": [
+            ("nOhm", 1e-9), ("abOhm", 1e-9), ("µOhm", 1e-6), ("mOhm", 1e-3),
+            ("Ohm", 1.0), ("kOhm", 1e3), ("MOhm", 1e6), ("GOhm", 1e9),
+            ("statOhm", _C2_E5), ("TOhm", 1e12),
+        ],
+    },
+    "Capacitance": {
+        "base": "F",
+        "note": "1 statF (cm) ~ 1.11265 pF (ESU); 1 abF = 10^9 F (EMU).",
+        "units": [
+            ("fF", 1e-15), ("pF", 1e-12), ("statF (cm)", 1.0 / _C2_E5),
+            ("nF", 1e-9), ("µF", 1e-6), ("mF", 1e-3), ("F", 1.0),
+            ("kF", 1e3), ("abF", 1e9),
+        ],
+    },
+    "Inductance": {
+        "base": "H",
+        "note": "1 abH (cm) = 1 nH (EMU); 1 statH ~ 8.988×10^11 H (ESU).",
+        "units": [
+            ("abH (cm)", 1e-9), ("nH", 1e-9), ("µH", 1e-6),
+            ("mH", 1e-3), ("H", 1.0), ("statH", _C2_E5),
+        ],
+    },
+    "Mag. Flux D.": {
+        "base": "T",
+        "note": "1 Tesla (SI) = 10,000 Gauss (CGS).",
+        "units": [
+            ("nT", 1e-9), ("µT", 1e-6), ("mT", 1e-3),
+            ("G (gauss)", 1e-4), ("T", 1.0), ("kT", 1e3),
+        ],
+    },
+    "Magnetic Flux": {
+        "base": "Wb",
+        "note": "1 Wb (weber) = 10^8 Mx (maxwell).",
+        "units": [
+            ("nWb", 1e-9), ("Mx (maxwell)", 1e-8), ("µWb", 1e-6), ("mWb", 1e-3), ("Wb", 1.0),
+        ],
+    },
+    "Magnetic Field H": {
+        "base": "A/m",
+        "note": "1 Oe (oersted) = 1000 / (4*pi) ~ 79.577 A/m.",
+        "units": [
+            ("A/m", 1.0), ("Oe (oersted)", 1000.0 / (4.0 * math.pi)), ("kA/m", 1e3),
+        ],
+    },
+    "Dipole Moment": {
+        "base": "C·m",
+        "note": "1 D (debye) = 10^-18 statC·cm ~ 3.33564×10^-30 C·m.",
+        "units": [
+            ("D (debye)", 1.0 / (_C0_SI * 1e21)), ("C·m", 1.0),
+        ],
+    },
+    "Data Storage": {
+        "base": "B",
+        "note": "Decimal SI (kB = 1000 B) vs Binary IEC (KiB = 1024 B).",
+        "units": [
+            ("bit", 0.125), ("B", 1.0),
+            ("kB", 1e3), ("MB", 1e6), ("GB", 1e9), ("TB", 1e12), ("PB", 1e15),
+            ("KiB", 1024.0), ("MiB", 1024.0 ** 2),
+            ("GiB", 1024.0 ** 3), ("TiB", 1024.0 ** 4), ("PiB", 1024.0 ** 5),
+        ],
+    },
+}
+
+UNIT_CAT_ORDER = list(UNIT_CATEGORIES.keys())
+
+# Master SI <-> CGS Table:
+# (group, quantity, si_unit, cgs_unit, factor_si_to_cgs, formula_note, conv_cat_link, em_tag)
+SI_CGS_TABLE = [
+    # --- Mechanics ---
+    ("Mechanics", "Length",            "m",       "cm",           1e2,            "1 m = 10^2 cm",                        "Length",            ""),
+    ("Mechanics", "Mass",              "kg",      "g",            1e3,            "1 kg = 10^3 g",                        "Mass",              ""),
+    ("Mechanics", "Area",              "m²",      "cm²",          1e4,            "1 m² = 10^4 cm²",                      "Area",              ""),
+    ("Mechanics", "Volume",            "m³",      "cm³",          1e6,            "1 m³ = 10^6 cm³",                      "Volume",            ""),
+    ("Mechanics", "Velocity",          "m/s",     "cm/s",         1e2,            "1 m/s = 10^2 cm/s",                    "Velocity",          ""),
+    ("Mechanics", "Acceleration",      "m/s²",    "Gal (cm/s²)",  1e2,            "1 m/s² = 10^2 Gal",                    "Acceleration",      ""),
+    ("Mechanics", "Momentum",          "kg·m/s",  "g·cm/s",       1e5,            "1 kg·m/s = 10^5 g·cm/s",               "Momentum",          ""),
+    ("Mechanics", "Force",             "N",       "dyn",          1e5,            "1 N = 10^5 dyn",                       "Force",             ""),
+    ("Mechanics", "Energy / Work",     "J",       "erg",          1e7,            "1 J = 10^7 erg",                       "Energy",            ""),
+    ("Mechanics", "Power",             "W",       "erg/s",        1e7,            "1 W = 10^7 erg/s",                     "Power",             ""),
+    ("Mechanics", "Pressure / Stress", "Pa",      "Ba (dyn/cm²)", 10.0,           "1 Pa = 10 barye (dyn/cm²)",           "Pressure",          ""),
+    ("Mechanics", "Density",           "kg/m³",   "g/cm³",        1e-3,           "1 kg/m³ = 10^-3 g/cm³",                "Density",           ""),
+    ("Mechanics", "Torque",            "N·m",     "dyn·cm",       1e7,            "1 N·m = 10^7 dyn·cm",                  "Torque",            ""),
+    ("Mechanics", "Moment of Inertia", "kg·m²",   "g·cm²",        1e7,            "1 kg·m² = 10^7 g·cm²",                 "Moment of Inertia", ""),
+    # --- Fluids & Thermal ---
+    ("Fluids & Thermal", "Dynamic Viscosity",   "Pa·s",     "P (poise)",     10.0, "1 Pa·s = 10 P (1 mPa·s = 1 cP)",      "Viscosity",       ""),
+    ("Fluids & Thermal", "Kinematic Viscosity", "m²/s",     "St (stokes)",   1e4,  "1 m²/s = 10^4 St (1 mm²/s = 1 cSt)",   "Kinematic Visc.", ""),
+    ("Fluids & Thermal", "Surface Tension",     "N/m",      "dyn/cm",        1e3,  "1 N/m = 10^3 dyn/cm (= 10^3 mN/m)",     "Surface Tension", ""),
+    ("Fluids & Thermal", "Mass Flow Rate",      "kg/s",     "g/s",           1e3,  "1 kg/s = 10^3 g/s",                    "Mass Flow",       ""),
+    ("Fluids & Thermal", "Vol. Flow Rate",      "m³/s",     "cm³/s",         1e6,  "1 m³/s = 10^6 cm³/s",                  "Vol. Flow",       ""),
+    ("Fluids & Thermal", "Specific Heat",       "J/(kg·K)", "erg/(g·K)",     1e4,  "1 J/(kg·K) = 10^4 erg/(g·K)",          "Specific Heat",   ""),
+    ("Fluids & Thermal", "Thermal Cond.",       "W/(m·K)",  "erg/(s·cm·K)",  1e5,  "1 W/(m·K) = 10^5 erg/(s·cm·K)",        "Thermal Cond.",   ""),
+    ("Fluids & Thermal", "Heat Flux",           "W/m²",     "erg/(s·cm²)",   1e3,  "1 W/m² = 10^3 erg/(s·cm²)",            "Heat Flux",       ""),
+    # --- Electromagnetic (Gaussian / ESU / EMU) ---
+    ("EM (Gauss/EMU/ESU)", "Charge (ESU)",      "C",    "statC (Fr)",  _C_CM / 10.0,        "1 C ~ 2.99792×10^9 statC",       "Electric Charge",  "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Charge (EMU)",      "C",    "abC",         0.1,                 "1 C = 0.1 abC (1 abC = 10 C)",  "Electric Charge",  "EMU"),
+    ("EM (Gauss/EMU/ESU)", "Current (ESU)",     "A",    "statA",       _C_CM / 10.0,        "1 A ~ 2.99792×10^9 statA",       "Current",          "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Current (EMU)",     "A",    "abA (Bi)",    0.1,                 "1 A = 0.1 abA (biot)",          "Current",          "EMU"),
+    ("EM (Gauss/EMU/ESU)", "Voltage (ESU)",     "V",    "statV",       1e8 / _C_CM,         "1 V ~ 3.33564×10^-3 statV",      "Voltage",          "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Voltage (EMU)",     "V",    "abV",         1e8,                 "1 V = 10^8 abV",                 "Voltage",          "EMU"),
+    ("EM (Gauss/EMU/ESU)", "E-Field (ESU)",     "V/m",  "statV/cm",    1e6 / _C_CM,         "1 statV/cm ~ 29,979.25 V/m",    "Electric Field",   "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Resistance (ESU)",  "Ohm",  "statOhm",     1.0 / _C2_E5,        "1 statOhm ~ 8.98755×10^11 Ohm",      "Resistance",       "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Resistance (EMU)",  "Ohm",  "abOhm",       1e9,                 "1 Ohm = 10^9 abOhm (1 abOhm = 1 nOhm)",  "Resistance",       "EMU"),
+    ("EM (Gauss/EMU/ESU)", "Capacitance (ESU)", "F",    "statF (cm)",  _C2_E5,              "1 F ~ 8.98755×10^11 statF",      "Capacitance",      "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Capacitance (EMU)", "F",    "abF",         1e-9,                "1 F = 10^-9 abF",                "Capacitance",      "EMU"),
+    ("EM (Gauss/EMU/ESU)", "Inductance (ESU)",  "H",    "statH",       1.0 / _C2_E5,        "1 statH ~ 8.98755×10^11 H",      "Inductance",       "ESU"),
+    ("EM (Gauss/EMU/ESU)", "Inductance (EMU)",  "H",    "abH (cm)",    1e9,                 "1 H = 10^9 abH (1 abH = 1 nH)",  "Inductance",       "EMU"),
+    ("EM (Gauss/EMU/ESU)", "Mag. Flux D. (B)",  "T",    "G (gauss)",   1e4,                 "1 T = 10^4 G (gauss)",           "Mag. Flux D.",     "Gauss"),
+    ("EM (Gauss/EMU/ESU)", "Mag. Flux (Phi)",     "Wb",   "Mx (maxwell)",1e8,                 "1 Wb = 10^8 Mx (maxwell)",       "Magnetic Flux",    "Gauss"),
+    ("EM (Gauss/EMU/ESU)", "Mag. Field (H)",    "A/m",  "Oe (oersted)",4.0 * math.pi * 1e-3,"1 Oe = 1000/(4*pi) ~ 79.58 A/m", "Magnetic Field H", "Gauss"),
+    ("EM (Gauss/EMU/ESU)", "Electric Dipole",   "C·m",  "D (debye)",   _C0_SI * 1e21,       "1 D ~ 3.33564×10^-30 C·m",       "Dipole Moment",    "Gauss"),
+]
+
+SI_CGS_GROUPS = ["All", "Mechanics", "Fluids & Thermal", "EM (Gauss/EMU/ESU)"]
+SI_CGS_BY_NAME = {row[1]: row for row in SI_CGS_TABLE}
+
+# Dimensional formula recognition map: (a=M, b=L, c=T) -> (Name, SI, CGS)
+_DIM_SIGNATURES = {
+    (0, 1, 0):   ("Length",             "m",        "cm"),
+    (1, 0, 0):   ("Mass",               "kg",       "g"),
+    (0, 0, 1):   ("Time",               "s",        "s"),
+    (0, 2, 0):   ("Area",               "m²",       "cm²"),
+    (0, 3, 0):   ("Volume",             "m³",       "cm³"),
+    (0, 1, -1):  ("Velocity",           "m/s",      "cm/s"),
+    (0, 1, -2):  ("Acceleration",       "m/s²",     "Gal (cm/s²)"),
+    (1, 1, -1):  ("Momentum / Impulse", "kg·m/s",   "g·cm/s"),
+    (1, 1, -2):  ("Force",              "N",        "dyn"),
+    (1, 2, -2):  ("Energy / Torque",    "J / N·m",  "erg / dyn·cm"),
+    (1, 2, -3):  ("Power",              "W",        "erg/s"),
+    (1, -1, -2): ("Pressure / Stress",  "Pa",       "Ba (dyn/cm²)"),
+    (1, -3, 0):  ("Density",            "kg/m³",    "g/cm³"),
+    (1, 2, 0):   ("Moment of Inertia",  "kg·m²",    "g·cm²"),
+    (1, 2, -1):  ("Angular Momentum",   "kg·m²/s",  "g·cm²/s"),
+    (1, -1, -1): ("Dynamic Viscosity",  "Pa·s",     "P (poise)"),
+    (0, 2, -1):  ("Kinematic Viscosity","m²/s",     "St (stokes)"),
+    (1, 0, -2):  ("Surface Tension",    "N/m",      "dyn/cm"),
+    (1, 0, -1):  ("Mass Flow Rate",     "kg/s",     "g/s"),
+    (0, 3, -1):  ("Vol. Flow Rate",     "m³/s",     "cm³/s"),
+    (1, 0, -3):  ("Heat Flux",          "W/m²",     "erg/(s·cm²)"),
+    (0, 0, -1):  ("Frequency",          "Hz",       "s^-1"),
+}
+
+# Fundamental Physics Constants (CODATA 2022 / exact 2019 SI definitions)
+PHYSICS_CONSTANTS = [
+    ("c",   "Speed of light",       "2.99792458 × 10^8 m/s",       "exact"),
+    ("h",   "Planck constant",      "6.62607015 × 10^-34 J·Hz^-1", "exact"),
+    ("k_B", "Boltzmann constant",   "1.380649 × 10^-23 J/K",       "exact"),
+    ("N_A", "Avogadro constant",    "6.02214076 × 10^23 mol^-1",   "exact"),
+    ("e",   "Elementary charge",    "1.602176634 × 10^-19 C",      "exact"),
+    ("R",   "Molar gas constant",   "8.314462618 J/(mol·K)",       "exact"),
+    ("F",   "Faraday constant",     "96,485.33212 C/mol",          "exact"),
+    ("sigma", "Stefan-Boltzmann",     "5.670374419 × 10^-8 W/(m²·K^4)","exact"),
+    ("g_n", "Standard gravity",     "9.80665 m/s²",                "exact"),
+    ("V_m", "Ideal gas vol (STP)",  "22.41397 L/mol (0°C, 1 atm)", "exact"),
+    ("eps_0", "Vacuum permittivity",  "8.8541878188 × 10^-12 F/m",   "CODATA22"),
+    ("µ_0",   "Vacuum permeability",  "1.2566370613 × 10^-6 N/A²",   "CODATA22"),
+    ("G",   "Gravitational const.", "6.67430 × 10^-11 m³/(kg·s²)", "CODATA22"),
+    ("m_e", "Electron mass",        "9.1093837139 × 10^-31 kg",    "CODATA22"),
+    ("m_p", "Proton mass",          "1.6726219260 × 10^-27 kg",    "CODATA22"),
+]
+
+_SCALE_ANCHORS = {
+    "m": [
+        (-27, "Sub-quark scale"),
+        (-15, "~ proton diameter"),
+        (-10, "~ atom width (1 Å)"),
+        (-9,  "~ DNA helix width (2 nm)"),
+        (-6,  "~ bacteria / fine dust"),
+        (-4,  "~ human hair (~70 µm)"),
+        (-3,  "~ fine sand / ore fines"),
+        (-2,  "~ BF sinter/pellet (12-20 mm)"),
+        (0,   "~ BLT chute length (2 m)"),
+        (1,   "~ BF working height (17.5 m)"),
+        (3,   "~ 1 km plant stretch"),
+        (6,   "~ Earth radius (6.4 Mm)"),
+        (8,   "~ Earth-Moon (0.38 Gm)"),
+        (11,  "~ Earth-Sun (150 Gm)"),
+        (16,  "~ 1 light-year (9.5 Pm)"),
+    ],
+    "kg": [
+        (-30, "~ electron mass"),
+        (-27, "~ proton mass"),
+        (-15, "~ bacterial cell"),
+        (-9,  "~ grain of pollen"),
+        (-6,  "~ fine dust speck"),
+        (-3,  "~ paperclip (~1 g)"),
+        (0,   "~ 1 L water (1 kg)"),
+        (1,   "~ 15 kg ore sample bag"),
+        (4,   "~ 1 BF metallic batch (26 t)"),
+        (6,   "~ daily HM output (~1,500 t)"),
+        (24,  "~ Earth mass (~6 Rg)"),
+    ],
+    "s": [
+        (-15, "~ molecular vibration"),
+        (-9,  "~ 1 GHz CPU clock (1 ns)"),
+        (-6,  "~ flash strobe pulse"),
+        (-3,  "~ 1 ms PLC tick"),
+        (0,   "~ 1 heartbeat / BLT step"),
+        (1,   "~ 1 chute rev (~7.5 s @ 8 RPM)"),
+        (4,   "~ BF residence time (~6-8 hr)"),
+        (7,   "~ 1 year (3.15 × 10^7 s)"),
+    ],
+    "Pa": [
+        (-3,  "~ deep lab vacuum"),
+        (2,   "~ gentle breeze (1 mbar)"),
+        (5,   "~ 1 atm / 1 bar (100 kPa)"),
+        (5.5, "~ BF HBP (~2.6 bar g)"),
+        (8,   "~ deep ocean / hydraulic"),
+        (11,  "~ steel Young's modulus (~200 GPa)"),
+    ],
+    "W": [
+        (-9,  "~ radio antenna signal"),
+        (-3,  "~ LED / laser pointer"),
+        (2,   "~ desktop PC / lamp"),
+        (6,   "~ BF blower motor (MW scale)"),
+        (9,   "~ large power station (GW)"),
+    ],
+    "J": [
+        (-19, "~ 1 electron-volt (eV)"),
+        (-3,  "~ keystroke / tiny spark"),
+        (3,   "~ 1 kcal heat (~4.2 kJ)"),
+        (6,   "~ 1 kWh (3.6 MJ)"),
+        (9,   "~ 1 GJ (~32 kg coal GCV)"),
+    ],
+}
+
+
+def _split_sci_exp(val):
+    """Return normalized (mantissa, exp10) tuple using exact decimal rounding."""
+    if val == 0.0:
+        return 0.0, 0
+    if not math.isfinite(val):
+        return float("nan"), 0
+    m_s, e_s = f"{val:.12e}".split("e")
+    return float(m_s), int(e_s)
+
+
+def format_sci_eng_from_parts(mant, exp, sig=5):
+    """Overflow-safe formatting returning (std_str, sci_str, eng_str, eng_exp)."""
+    if not math.isfinite(mant):
+        return "--", "--", "--", 0
+    if mant == 0.0:
+        return "0", "0", "0 × 10^0", 0
+
+    sci_str = f"{mant:.{max(2, sig - 1)}g} × 10^{exp}"
+    eng_exp = (exp // 3) * 3
+    eng_mant = mant * (10.0 ** (exp - eng_exp))
+    eng_str = f"{eng_mant:.{max(2, sig - 1)}g} × 10^{eng_exp}"
+
+    if -5 <= exp <= 8:
+        val = mant * (10.0 ** exp)
+        if abs(val) >= 1000.0:
+            dec = max(0, 5 - max(0, exp - 2))
+            std_str = f"{val:,.{dec}f}"
+            if "." in std_str:
+                std_str = std_str.rstrip("0").rstrip(".")
+        else:
+            std_str = f"{val:.{sig}g}"
+    else:
+        std_str = sci_str
+
+    return std_str, sci_str, eng_str, eng_exp
+
+
+def format_unit_value(val, sig=6):
+    """Return (std_str, sci_str, eng_str, exp10) for any finite Python float."""
+    if val is None or not math.isfinite(val):
+        return "--", "--", "--", 0
+    if val == 0.0:
+        return "0", "0", "0 × 10^0", 0
+    mant, exp = _split_sci_exp(val)
+    std_s, sci_s, eng_s, _ = format_sci_eng_from_parts(mant, exp, sig=sig)
+    return std_s, sci_s, eng_s, exp
+
+
+def get_scale_anchor(base_unit, exp10):
+    """Find nearest human-scale intuition anchor for a base unit & order of magnitude."""
+    eff_unit, eff_exp = base_unit, exp10
+    if base_unit == "g":
+        eff_unit, eff_exp = "kg", exp10 - 3
+    anchors = _SCALE_ANCHORS.get(eff_unit)
+    if not anchors:
+        return f"Order of magnitude: 10^{exp10} {base_unit}"
+    best_e, best_txt = min(anchors, key=lambda pair: abs(pair[0] - eff_exp))
+    if abs(best_e - eff_exp) <= 2.5:
+        return f"Scale clue: {best_txt}"
+    return f"Order of magnitude: 10^{exp10} {base_unit}"
+
+
+def _convert_temp(val, from_u, to_u):
+    if from_u == "°C":
+        k = val + 273.15
+    elif from_u == "°F":
+        k = (val - 32.0) * (5.0 / 9.0) + 273.15
+    elif from_u == "°R":
+        k = val * (5.0 / 9.0)
+    else:
+        k = val
+    if to_u == "°C":
+        res = k - 273.15
+    elif to_u == "°F":
+        res = (k - 273.15) * (9.0 / 5.0) + 32.0
+    elif to_u == "°R":
+        res = k * (9.0 / 5.0)
+    else:
+        res = k
+    return res, k
+
+
+def convert_unit(value, category, from_unit, to_unit):
+    """Convert `value` inside `UNIT_CATEGORIES[category]` from `from_unit` to `to_unit`."""
+    spec = UNIT_CATEGORIES[category]
+    units = spec["units"]
+    u_map = dict(units)
+    if from_unit not in u_map or to_unit not in u_map:
+        raise ValueError(f"Unknown unit in {category}.")
+
+    val = float(value)
+    if not math.isfinite(val):
+        raise ValueError("Input number is not finite.")
+
+    warning = ""
+    if spec.get("special") == "temp":
+        res, k_val = _convert_temp(val, from_unit, to_unit)
+        if k_val < -1e-6:
+            warning = "Below absolute zero (0 K = -273.15 °C)"
+        all_rows = [(u, _convert_temp(val, from_unit, u)[0]) for u, _ in units]
+        if from_unit == to_unit:
+            factor_str = f"1 {from_unit} = 1 {to_unit}"
+        elif (from_unit, to_unit) == ("°C", "°F"):
+            factor_str = "°F = (°C × 9/5) + 32"
+        elif (from_unit, to_unit) == ("°F", "°C"):
+            factor_str = "°C = (°F − 32) × 5/9"
+        elif (from_unit, to_unit) == ("°C", "K"):
+            factor_str = "K = °C + 273.15"
+        elif (from_unit, to_unit) == ("K", "°C"):
+            factor_str = "°C = K − 273.15"
+        else:
+            factor_str = f"via K ({k_val:.2f} K)"
+        return {
+            "val": res, "base_val": k_val, "base_unit": "K",
+            "factor_str": factor_str, "warning": warning, "all_rows": all_rows,
+        }
+
+    f_from, f_to = u_map[from_unit], u_map[to_unit]
+    base_val = val * f_from
+    res = base_val / f_to
+    ratio = f_from / f_to
+    r_std, _, _, r_exp = format_unit_value(ratio, sig=5)
+    jump_s = f" ({r_exp:+d} dec)" if abs(r_exp) >= 1 else ""
+    factor_str = f"1 {from_unit} = {r_std} {to_unit}{jump_s}"
+    all_rows = [(u, base_val / fac) for u, fac in units]
+    return {
+        "val": res, "base_val": base_val, "base_unit": spec["base"],
+        "factor_str": factor_str, "warning": warning, "all_rows": all_rows,
+    }
+
+
+def convert_si_prefix(val, from_idx, to_idx, base_sym="m"):
+    """Overflow-safe SI prefix jump across quecto (10^-30) .. quetta (10^+30)."""
+    from_idx = int(max(0, min(len(SI_PREFIX_LIST) - 1, from_idx)))
+    to_idx = int(max(0, min(len(SI_PREFIX_LIST) - 1, to_idx)))
+    fn, fs, fe = SI_PREFIX_LIST[from_idx]
+    tn, ts, te = SI_PREFIX_LIST[to_idx]
+    delta_exp = fe - te
+
+    fval = float(val)
+    if fval == 0.0:
+        return {
+            "from_lbl": f"{fs}{base_sym}", "to_lbl": f"{ts}{base_sym}",
+            "from_name": fn, "to_name": tn, "from_exp": fe, "to_exp": te,
+            "delta_exp": delta_exp, "std": "0", "sci": "0", "eng": "0 × 10^0",
+            "base_exp": 0, "anchor": f"0 {base_sym}",
+        }
+
+    m0, e0 = _split_sci_exp(fval)
+    std_s, sci_s, eng_s, _ = format_sci_eng_from_parts(m0, e0 + delta_exp, sig=6)
+    base_exp = e0 + fe
+    return {
+        "from_lbl": f"{fs}{base_sym}", "to_lbl": f"{ts}{base_sym}",
+        "from_name": fn, "to_name": tn, "from_exp": fe, "to_exp": te,
+        "delta_exp": delta_exp, "std": std_s, "sci": sci_s, "eng": eng_s,
+        "base_exp": base_exp, "anchor": get_scale_anchor(base_sym, base_exp),
+    }
+
+
+def convert_si_cgs(val, qty_name, direction="SI->CGS"):
+    """Convert any quantity in SI_CGS_TABLE in either direction."""
+    grp, name, si_u, cgs_u, fac_si_to_cgs, note, cat_link, em_tag = SI_CGS_BY_NAME[qty_name]
+    fval = float(val)
+    if direction == "SI->CGS":
+        out = fval * fac_si_to_cgs
+        from_u, to_u, eff_fac = si_u, cgs_u, fac_si_to_cgs
+    else:
+        out = fval / fac_si_to_cgs
+        from_u, to_u, eff_fac = cgs_u, si_u, 1.0 / fac_si_to_cgs
+
+    std_s, sci_s, eng_s, _ = format_unit_value(out, sig=6)
+    f_std, f_sci, _, f_exp = format_unit_value(eff_fac, sig=5)
+    return {
+        "group": grp, "qty": name, "from_u": from_u, "to_u": to_u,
+        "val_out": out, "std": std_s, "sci": sci_s, "eng": eng_s,
+        "factor_std": f_std, "factor_sci": f_sci, "factor_exp": f_exp,
+        "note": note, "cat_link": cat_link, "em_tag": em_tag,
+    }
+
+
+def _fmt_dim_expr(symbols_exps):
+    parts = [sym if e == 1 else f"{sym}^{e}" for sym, e in symbols_exps if e != 0]
+    return " · ".join(parts) if parts else "1 (dimensionless)"
+
+
+def convert_si_cgs_dimensions(val, m_exp, l_exp, t_exp, direction="SI->CGS"):
+    """Dimensional Analysis converter [M^a L^b T^c]: SI -> CGS multiplies by 10^(3a + 2b)."""
+    a, b, c = int(m_exp), int(l_exp), int(t_exp)
+    exp_shift = (3 * a + 2 * b) if direction == "SI->CGS" else -(3 * a + 2 * b)
+    si_expr = _fmt_dim_expr([("kg", a), ("m", b), ("s", c)])
+    cgs_expr = _fmt_dim_expr([("g", a), ("cm", b), ("s", c)])
+    dim_str = _fmt_dim_expr([("M", a), ("L", b), ("T", c)])
+    sig_match = _DIM_SIGNATURES.get((a, b, c))
+    match_txt = f"{sig_match[0]}  ({sig_match[1]} <-> {sig_match[2]})" if sig_match else "Custom derived unit"
+
+    fval = float(val)
+    if fval == 0.0:
+        std_s, sci_s, eng_s = "0", "0", "0 × 10^0"
+    else:
+        m0, e0 = _split_sci_exp(fval)
+        std_s, sci_s, eng_s, _ = format_sci_eng_from_parts(m0, e0 + exp_shift, sig=6)
+
+    return {
+        "dim_str": dim_str, "match": match_txt,
+        "from_u": si_expr if direction == "SI->CGS" else cgs_expr,
+        "to_u": cgs_expr if direction == "SI->CGS" else si_expr,
+        "exp_shift": exp_shift, "std": std_s, "sci": sci_s, "eng": eng_s,
+    }
+
+
+def convert_nm3_actual(vol, temp_c, p_gauge_bar, mode="Nm3 -> Am3"):
+    """Convert Normal gas volume (0°C, 101.325 kPa abs) <-> Actual volume at (T, P_g)."""
+    t_k = safe_float(temp_c, 0.0) + 273.15
+    p_abs_kpa = 101.325 + safe_float(p_gauge_bar, 0.0) * 100.0
+    if t_k <= 0.0:
+        raise ValueError("Temperature must be > -273.15 °C (0 K).")
+    if p_abs_kpa <= 0.0:
+        raise ValueError("Absolute pressure must be > 0 kPa (P_g > -1.01325 bar).")
+    factor = (t_k / 273.15) * (101.325 / p_abs_kpa)
+    if mode == "Nm3 -> Am3":
+        return float(vol) * factor, factor
+    return float(vol) / factor, (1.0 / factor)
+
+
+_UNIT_EXACT_ALIASES = {
+    "degc": "°C", "degf": "°F", "degr": "°R",
+    "ohm": "Ohm", "ohms": "Ohm", "ω": "Ohm", "statohm": "statOhm", "abohm": "abOhm",
+    "barye": "Ba (dyn/cm²)", "ba": "Ba (dyn/cm²)",
+    "dyn/cm2": "Ba (dyn/cm²)", "dyn/cm²": "Ba (dyn/cm²)", "dyne/cm2": "Ba (dyn/cm²)",
+    "dyne": "dyn", "dynes": "dyn", "ergs": "erg",
+    "gal": "Gal (cm/s²)", "poise": "P (poise)", "stokes": "St (cm²/s)", "st": "St (cm²/s)",
+    "cst": "cSt (mm²/s)", "gauss": "G (gauss)", "maxwell": "Mx (maxwell)",
+    "oersted": "Oe (oersted)", "franklin": "statC (Fr)", "fr": "statC (Fr)",
+    "statc": "statC (Fr)", "biot": "abA (Bi)", "bi": "abA (Bi)", "aba": "abA (Bi)",
+    "statf": "statF (cm)", "abh": "abH (cm)", "debye": "D (debye)",
+    "n.m": "N·m", "n*m": "N·m", "pa.s": "Pa·s", "pa*s": "Pa·s",
+    "dyn.cm": "dyn·cm", "dyn*cm": "dyn·cm", "kg.m/s": "kg·m/s", "kg*m/s": "kg·m/s",
+    "g.cm/s": "g·cm/s", "g*cm/s": "g·cm/s", "kg.m2": "kg·m²", "g.cm2": "g·cm²",
+    "c.m": "C·m", "c*m": "C·m", "m/s2": "m/s²", "cm/s2": "Gal (cm/s²)",
+    "w/m2": "W/m²", "erg/(s.cm2)": "erg/(s·cm²)", "erg/(s*cm2)": "erg/(s·cm²)",
+    "erg/(s.cm.k)": "erg/(s·cm·K)", "erg/(g.k)": "erg/(g·K)", "um": "µm",
+}
+
+_TEMP_SHORTHAND = {"C": "°C", "c": "°C", "F": "°F", "f": "°F", "R": "°R"}
+
+
+def _normalize_alias(tok):
+    s = tok.strip()
+    if s.lower() in _UNIT_EXACT_ALIASES:
+        return _UNIT_EXACT_ALIASES[s.lower()]
+    s = s.replace("degC", "°C").replace("degF", "°F").replace("degR", "°R")
+    s = s.replace("Ω", "Ohm").replace("ohm", "Ohm").replace("OHM", "Ohm")
+    s = s.replace("m2", "m²").replace("m3", "m³").replace("cm2", "cm²").replace("cm3", "cm³")
+    s = s.replace("mm2", "mm²").replace("mm3", "mm³").replace("ft2", "ft²").replace("ft3", "ft³")
+    s = s.replace("in2", "in²").replace("in3", "in³").replace("s2", "s²")
+    if s.startswith("u") and len(s) >= 2 and s not in ("u", "umol"):
+        s = "µ" + s[1:]
+    return s
+
+
+def _resolve_unit_in_categories(raw_tok):
+    """Resolve unit token to [(category, canonical_label), ...] avoiding C/F/d collisions."""
+    raw = raw_tok.strip()
+    tok = _normalize_alias(raw)
+    tok_l = tok.lower()
+    exact_hits = []
+    ci_hits = []
+
+    for cat, spec in UNIT_CATEGORIES.items():
+        for u_lbl, _ in spec["units"]:
+            clean_lbl = re.sub(r"\s*\(.*?\)", "", u_lbl).strip()
+            cands = {u_lbl, clean_lbl}
+            if clean_lbl in ("hPa/mbar", "mmHg/Torr", "mPa·s/cP", "mL/cm³", "L/dm³"):
+                cands.update(p.strip() for p in clean_lbl.split("/"))
+            if tok in cands:
+                exact_hits.append((cat, u_lbl))
+            elif any(tok_l == c.lower() for c in cands):
+                ci_hits.append((cat, u_lbl))
+
+    if raw in _TEMP_SHORTHAND:
+        t_pair = ("Temperature", _TEMP_SHORTHAND[raw])
+        if t_pair not in exact_hits:
+            exact_hits.append(t_pair)
+
+    return exact_hits if exact_hits else ci_hits
+
+
+def _split_si_prefix_token(raw_tok):
+    """Split a compound token like 'nm', 'GHz', 'daPa', 'µW' into (prefix_idx, base_sym)."""
+    s = raw_tok.strip()
+    if s.startswith("u") and len(s) >= 2:
+        s = "µ" + s[1:]
+    if s.startswith("da") and len(s) > 2:
+        idx = next(i for i, (_, sym, _) in enumerate(SI_PREFIX_LIST) if sym == "da")
+        return idx, s[2:]
+    if len(s) >= 2 and s[0] in SI_PREFIX_BY_SYM and s[0] != "":
+        idx = next(i for i, (_, sym, _) in enumerate(SI_PREFIX_LIST) if sym == s[0])
+        return idx, s[1:]
+    idx_base = next(i for i, (_, sym, _) in enumerate(SI_PREFIX_LIST) if sym == "")
+    return idx_base, s
+
+
+def parse_and_convert_expr(expr):
+    """
+    Smart natural expression converter:
+      e.g. '450 nm to m', '2.6 bar -> psi', '1490 C in F', '5 N to dyn', '1 C to statC'
+    """
+    raw = str(expr or "").strip()
+    if not raw:
+        return {"ok": False, "error": "Type e.g. '450 nm to m' or '5 N to dyn'."}
+
+    m = re.match(
+        r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.+?)\s*(?:->|=>|=|\bto\b)\s*(.+?)\s*$",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        m = re.match(
+            r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.+?)\s+\bin\b\s+(.+?)\s*$",
+            raw,
+            flags=re.IGNORECASE,
+        )
+    if not m:
+        return {"ok": False, "error": "Format: '<val> <from> to <to>' (e.g. '2.6 bar to psi')."}
+
+    num = float(m.group(1))
+    from_raw, to_raw = m.group(2).strip(), m.group(3).strip()
+
+    f_hits = _resolve_unit_in_categories(from_raw)
+    t_hits = _resolve_unit_in_categories(to_raw)
+    f_cats = {c: u for c, u in f_hits}
+    t_cats = {c: u for c, u in t_hits}
+    common = [c for c in UNIT_CAT_ORDER if c in f_cats and c in t_cats]
+    if common:
+        cat = common[0]
+        fu, tu = f_cats[cat], t_cats[cat]
+        res = convert_unit(num, cat, fu, tu)
+        std_s, sci_s, eng_s, _ = format_unit_value(res["val"], sig=6)
+        return {
+            "ok": True, "mode": "cat", "category": cat,
+            "from_unit": fu, "to_unit": tu, "value": num,
+            "result_str": f"{std_s} {tu}",
+            "summary": f"{num:g} {fu} = {std_s} {tu}  (Sci: {sci_s} | Eng: {eng_s})",
+            "warning": res["warning"],
+        }
+
+    fi, fb = _split_si_prefix_token(from_raw)
+    ti, tb = _split_si_prefix_token(to_raw)
+    if fb and fb == tb:
+        si = convert_si_prefix(num, fi, ti, base_sym=fb)
+        return {
+            "ok": True, "mode": "si", "from_idx": fi, "to_idx": ti,
+            "base_sym": fb, "value": num,
+            "result_str": f"{si['std']} {si['to_lbl']}",
+            "summary": (
+                f"{num:g} {si['from_lbl']} = {si['std']} {si['to_lbl']}  "
+                f"({si['delta_exp']:+d} dec | Eng: {si['eng']})"
+            ),
+            "warning": "",
+        }
+
+    return {
+        "ok": False,
+        "error": f"Cannot match '{from_raw}' -> '{to_raw}'. Check spelling/case (e.g. MW vs mW).",
+    }
+
+
+def render_si_ladder_png_bytes(from_idx, to_idx, base_sym="m", val=1.0, figsize=(5.2, 2.35), dpi=135):
+    """Headless Agg renderer for the Logarithmic SI Prefix Ruler (quecto 10^-30 .. quetta 10^30)."""
+    from matplotlib.patches import Rectangle
+
+    from_idx = int(max(0, min(len(SI_PREFIX_LIST) - 1, from_idx)))
+    to_idx = int(max(0, min(len(SI_PREFIX_LIST) - 1, to_idx)))
+    info = convert_si_prefix(val, from_idx, to_idx, base_sym=base_sym)
+    fe, te, de = info["from_exp"], info["to_exp"], info["delta_exp"]
+
+    fig = Figure(figsize=figsize, dpi=dpi, facecolor="white")
+    FigureCanvasAgg(fig)
+    ax = fig.add_subplot(111)
+    ax.set_xlim(-32.8, 32.8)
+    ax.set_ylim(-1.35, 1.88)
+    ax.axis("off")
+
+    bands = [
+        (-32.5, -10.5, "#EDE9FE", "Atomic / Sub"),
+        (-10.5,  -1.5, "#DBEAFE", "Nano / Micro"),
+        ( -1.5,   4.5, "#DCFCE7", "Human"),
+        (  4.5,  10.5, "#FEF3C7", "Mega / Giga"),
+        ( 10.5,  32.5, "#FEE2E2", "Tera / Cosmic"),
+    ]
+    for x0, x1, col, lbl in bands:
+        ax.add_patch(Rectangle((x0, -0.52), x1 - x0, 0.72, facecolor=col, edgecolor="#CBD5E1", lw=0.6))
+        ax.text((x0 + x1) / 2.0, -0.78, lbl, ha="center", va="top", fontsize=6.4, color=C_MUTED, fontweight="bold")
+
+    ax.plot([-31.0, 31.0], [0.0, 0.0], color=C_NAVY, lw=1.6, zorder=2)
+    major_exps = [-30, -24, -18, -12, -9, -6, -3, 0, 3, 6, 9, 12, 18, 24, 30]
+    for _, sym, exp in SI_PREFIX_LIST:
+        is_maj = exp in major_exps
+        th = 0.22 if is_maj else 0.11
+        ax.plot([exp, exp], [-th, th], color=C_NAVY if exp != 0 else C_GREEN, lw=1.3 if is_maj else 0.8, zorder=3)
+        if is_maj:
+            s_lbl = base_sym if exp == 0 else sym
+            ax.text(exp, -0.26, s_lbl, ha="center", va="top", fontsize=6.3, fontweight="bold",
+                    color=C_GREEN if exp == 0 else C_NAVY)
+            ax.text(exp, -1.07, f"$10^{{{exp}}}$", ha="center", va="top", fontsize=5.3, color=C_MUTED)
+
+    ax.scatter([fe], [0.0], s=115, color=C_BLUE, edgecolor="white", linewidth=1.6, zorder=6)
+    ax.scatter([te], [0.0], s=115, color=C_RED, edgecolor="white", linewidth=1.6, zorder=7)
+
+    if fe == te:
+        ax.text(fe, 0.62, f"FROM = TO: {info['from_lbl']} ($10^{{{fe}}}$)", ha="center", va="bottom",
+                fontsize=7.0, fontweight="bold", color=C_NAVY,
+                bbox=dict(boxstyle="round,pad=0.22", fc="#F1F5F9", ec="#94A3B8"))
+    else:
+        arrow_col = C_RED if te > fe else C_BLUE
+        rad = (-0.24 if te > fe else 0.24) if abs(te - fe) >= 6 else (-0.45 if te > fe else 0.45)
+        ax.annotate(
+            "", xy=(te, 0.22), xytext=(fe, 0.22),
+            arrowprops=dict(arrowstyle="-|>", color=arrow_col, lw=2.2, connectionstyle=f"arc3,rad={rad}"),
+            zorder=5,
+        )
+        ax.text(
+            0.5 * (fe + te), 1.38,
+            f"Jump: {de:+d} decades  (x $10^{{{de}}}$)",
+            ha="center", va="center", fontsize=7.6, fontweight="bold", color=arrow_col,
+            bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=arrow_col, lw=1.0),
+        )
+        fx = max(-27.0, min(27.0, fe))
+        tx = max(-27.0, min(27.0, te))
+        if abs(tx - fx) < 9.0:
+            fx_off = -5.0 if fe <= te else 5.0
+            fx = max(-27.0, min(27.0, fe + fx_off))
+            tx = max(-27.0, min(27.0, te - fx_off))
+        ax.text(fx, 0.62, f"FROM\n{info['from_lbl']} ($10^{{{fe}}}$)", ha="center", va="bottom",
+                fontsize=6.4, fontweight="bold", color=C_BLUE)
+        ax.text(tx, 0.62, f"TO\n{info['to_lbl']} ($10^{{{te}}}$)", ha="center", va="bottom",
+                fontsize=6.4, fontweight="bold", color=C_RED)
+
+    ax.set_title(
+        f"SI Logarithmic Prefix Ruler - Base: {base_sym}  (quecto $10^{{-30}}$ <-> quetta $10^{{30}}$)",
+        fontsize=8.1, fontweight="bold", color=C_NAVY, pad=2,
+    )
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.87, bottom=0.03)
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def render_si_cgs_chart_png_bytes(qty_name, direction="SI->CGS", figsize=(5.2, 2.55), dpi=135):
+    """Headless Agg bar chart of log10(SI<->CGS factor) for the active physics group."""
+    row = SI_CGS_BY_NAME.get(qty_name, SI_CGS_TABLE[7])
+    grp = row[0]
+    grp_rows = [r for r in SI_CGS_TABLE if r[0] == grp]
+    cap = 13.0
+    labels, exps_raw, exps_plot = [], [], []
+    sel_idx = 0
+    for idx, r in enumerate(grp_rows):
+        if r[1] == row[1]:
+            sel_idx = idx
+        fac = r[4] if direction == "SI->CGS" else (1.0 / r[4])
+        lg = math.log10(fac)
+        labels.append(
+            r[1].replace(" (ESU)", "[E]").replace(" (EMU)", "[M]")
+                .replace(" / Work", "").replace(" / Stress", "")
+        )
+        exps_raw.append(lg)
+        exps_plot.append(max(-cap, min(cap, lg)))
+
+    fig = Figure(figsize=figsize, dpi=dpi, facecolor="white")
+    FigureCanvasAgg(fig)
+    ax = fig.add_subplot(111)
+    ys = np.arange(len(grp_rows))
+    cols = [C_RED if i == sel_idx else (C_BLUE if lg >= 0 else "#0D9488") for i, lg in enumerate(exps_raw)]
+
+    ax.barh(ys, exps_plot, height=0.68, color=cols, alpha=0.88, edgecolor="none")
+    ax.axvline(0.0, color=C_NAVY, lw=1.1)
+
+    ax.set_xlim(min(min(exps_plot), -1.0) - 2.2, max(max(exps_plot), 1.0) + 2.8)
+    ax.set_yticks(ys)
+    ax.set_yticklabels(labels, fontsize=6.1, color=C_TEXT)
+    ax.invert_yaxis()
+
+    for y, lp, lr in zip(ys, exps_plot, exps_raw):
+        tag = f"10^{lr:+.1f}" if abs(lr - round(lr)) > 0.08 else f"10^{int(round(lr)):+d}"
+        off = 0.25 if lp >= 0 else -0.25
+        ax.text(lp + off, y, tag, va="center", ha="left" if lp >= 0 else "right", fontsize=5.6,
+                fontweight="bold" if y == sel_idx else "normal",
+                color=C_RED if y == sel_idx else C_NAVY)
+
+    arrow_lbl = "SI -> CGS" if direction == "SI->CGS" else "CGS -> SI"
+    ax.set_title(f"{grp}  |  {arrow_lbl}  Factor Exponent (log10)", fontsize=7.9, fontweight="bold", color=C_NAVY, pad=4)
+    ax.tick_params(axis="x", labelsize=6.5)
+    ax.grid(axis="x", ls=":", alpha=0.5)
+    fig.subplots_adjust(left=0.31, right=0.96, top=0.88, bottom=0.14)
+
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
+    buf.seek(0)
+    return buf.getvalue()
+# ==============================================================================
+# PART 10: ADVANCED ENGINEERING SOLVERS (SOLVERS 2 TO 6 - PURE NUMPY OFFLINE)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# SOLVER 2: REVERSE BLT MATRIX AUTO-TUNER & MULTI-STOCKLINE DRIFT CHEAT SHEET
+# ------------------------------------------------------------------------------
+def compute_multi_stockline_drift_table(cfg, burden_res, sl_list=None):
+    """
+    Generate a control-desk Multi-Stockline Drift Table showing normal vs drifted
+    outer-ring landing radii, wall-hit warnings, and exact ASC compensated chute
+    angles across a range of Operating Stocklines (m).
+    """
+    f_cfg, coke_cfg, mix_cfg = build_blt_configs_from_unified(cfg, burden_res)
+    r_throat = f_cfg["furnace_throat_dia"] / 2.0
+    c_min, c_max = f_cfg["chute_min_angle"], f_cfg["chute_max_angle"]
+    pz = f_cfg["pivot_to_zero_sl"]
+    base_op_sl = f_cfg["operating_sl"]
+
+    coupled_mat = build_coupled_material(
+        mix_cfg["shares"], mix_cfg["materials"], f_cfg["furnace_throat_dia"]
+    )
+    outer_fer_ang = max(a for a, _ in mix_cfg["distribution_chart"])
+    outer_coke_ang = max(a for a, _ in coke_cfg["distribution_chart"])
+
+    if not sl_list:
+        sl_vals = [1.0, 1.2, 1.5, 1.8, 2.2, 2.6]
+    else:
+        sl_vals = [float(x) for x in sl_list if math.isfinite(float(x)) and float(x) >= 0.0]
+        if not sl_vals:
+            sl_vals = [1.0, 1.2, 1.5, 1.8, 2.2, 2.6]
+
+    if all(abs(x - base_op_sl) > 0.03 for x in sl_vals):
+        sl_vals.append(round(base_op_sl, 2))
+    sl_vals = sorted(set(round(x, 2) for x in sl_vals))
+
+    sweep_ang = np.linspace(c_min, c_max, 24)
+    base_h_stock = pz + base_op_sl
+    tr_base_f = simulate_free_fall(outer_fer_ang, f_cfg, coupled_mat, h_stock_override=base_h_stock)
+    target_r_f = tr_base_f["drop_radius"]
+
+    rows = []
+    for sl in sl_vals:
+        h_s = pz + sl
+        tr_f = simulate_free_fall(outer_fer_ang, f_cfg, coupled_mat, h_stock_override=h_s)
+        tr_c = simulate_free_fall(outer_coke_ang, f_cfg, coke_cfg, h_stock_override=h_s)
+        sw_r = [
+            simulate_free_fall(a, f_cfg, coupled_mat, h_stock_override=h_s)["drop_radius"]
+            for a in sweep_ang
+        ]
+        asc_a = find_compensated_angle(target_r_f, sweep_ang, sw_r)
+        rows.append({
+            "op_sl": sl,
+            "pivot_sl": h_s,
+            "delta_sl": sl - base_op_sl,
+            "is_base": abs(sl - base_op_sl) <= 0.02,
+            "fer_drop_r": tr_f["drop_radius"],
+            "coke_drop_r": tr_c["drop_radius"],
+            "wall_hit": bool(tr_f["wall_hit"]),
+            "asc_angle": asc_a,
+            "asc_trim": asc_a - outer_fer_ang,
+        })
+
+    return {
+        "base_op_sl": base_op_sl,
+        "r_throat": r_throat,
+        "outer_fer_ang": outer_fer_ang,
+        "outer_coke_ang": outer_coke_ang,
+        "target_r_f": target_r_f,
+        "rows": rows,
+    }
+
+
+def solve_blt_reverse_matrix(
+    cfg, burden_res,
+    target_ctr_oc=2.0, target_mid_oc=4.5, target_wal_oc=4.0,
+    target_coke_rots=None, target_fer_rots=None,
+    tune_mode="Both",
+):
+    """
+    Fast Reverse BLT Matrix Auto-Tuner (< 2 s on Android):
+    Pre-computes ring free-fall drop footprints ONCE, optimizes Coke and/or Ferrous
+    ring rotations using fast repose + coke-push + pellet-rolling physics, then
+    verifies the Top 3 distinct candidate matrices with the full multi-cycle BLT solver.
+    """
+    f_cfg, coke_cfg, mix_cfg = build_blt_configs_from_unified(cfg, burden_res)
+    coke_angles = [a for a, _ in coke_cfg["distribution_chart"]]
+    coke_rots0 = np.array([r for _, r in coke_cfg["distribution_chart"]], dtype=float)
+    fer_angles = [a for a, _ in mix_cfg["distribution_chart"]]
+    fer_rots0 = np.array([r for _, r in mix_cfg["distribution_chart"]], dtype=float)
+
+    tot_c_rot = float(target_coke_rots) if (target_coke_rots and target_coke_rots > 0) else float(np.sum(coke_rots0))
+    tot_f_rot = float(target_fer_rots) if (target_fer_rots and target_fer_rots > 0) else float(np.sum(fer_rots0))
+    nc, nf = len(coke_angles), len(fer_angles)
+
+    coke_mass_tot = burden_res["bridge"]["coke_batch_t"] * 1000.0
+    fer_mass_tot = mix_cfg["total_mass_kg"]
+    mean_oc = fer_mass_tot / max(coke_mass_tot, 1e-9)
+    t_oc = np.array([
+        max(0.2, float(target_ctr_oc)),
+        max(0.2, float(target_mid_oc)),
+        max(0.2, float(target_wal_oc)),
+    ], dtype=float)
+
+    q_step = 0.5
+    c_units = max(nc, int(round(tot_c_rot / q_step)))
+    f_units = max(nf, int(round(tot_f_rot / q_step)))
+
+    def _norm_u(arr, target_sum):
+        u = np.maximum(1, np.round(arr / q_step).astype(int))
+        while int(np.sum(u)) > target_sum:
+            cand = np.where(u > 1)[0]
+            if cand.size == 0:
+                break
+            u[cand[int(np.argmax(u[cand]))]] -= 1
+        while int(np.sum(u)) < target_sum:
+            u[int(np.argmin(u))] += 1
+        return u
+
+    tune_c = tune_mode in ("Both", "Coke Only")
+    tune_f = tune_mode in ("Both", "Ferrous Only")
+    base_cu = _norm_u(coke_rots0, c_units) if tune_c else np.round(coke_rots0 / q_step).astype(int)
+    base_fu = _norm_u(fer_rots0, f_units) if tune_f else np.round(fer_rots0 / q_step).astype(int)
+
+    # Pre-compute trajectories & ring footprint kernels ONCE (makes search ~25x faster!)
+    r_throat = f_cfg["furnace_throat_dia"] / 2.0
+    d_throat = f_cfg["furnace_throat_dia"]
+    n_fast = 28
+    r_edges = np.linspace(0.0, r_throat, n_fast + 1)
+    r_centers = 0.5 * (r_edges[:-1] + r_edges[1:])
+    r_norm = r_centers / max(r_throat, 1e-9)
+    dr = r_edges[1] - r_edges[0]
+    bin_areas = np.pi * (r_edges[1:] ** 2 - r_edges[:-1] ** 2)
+    base_h = np.zeros(n_fast)
+    z_masks = [
+        (r_norm >= 0.0) & (r_norm < 0.33),
+        (r_norm >= 0.33) & (r_norm < 0.67),
+        (r_norm >= 0.67) & (r_norm <= 1.0),
+    ]
+
+    mats = mix_cfg["materials"]
+    sh = mix_cfg["shares"]
+    coupled_mat = build_coupled_material(sh, mats, d_throat)
+    sig_c = coke_cfg["stream_spread_sigma"]
+    sig_f = coupled_mat["stream_spread_sigma"]
+    rho_c = coke_cfg["bulk_density"]
+    roll_all = mix_cfg["pellet_roll_idx"]
+    cyc_rl = float(f_cfg.get("cycle_round_len_m", 0.031 * d_throat))
+
+    def _gauss_kernel(rd, sig):
+        w = (
+            np.exp(-0.5 * ((r_centers - rd) / sig) ** 2)
+            + np.exp(-0.5 * ((r_centers + rd) / sig) ** 2)
+            + np.exp(-0.5 * ((2.0 * r_throat - r_centers - rd) / sig) ** 2)
+        )
+        return w / max(float(np.sum(w)), 1e-12)
+
+    W_c = np.zeros((nc, n_fast), dtype=float)
+    for i, ang in enumerate(coke_angles):
+        tr = simulate_free_fall(ang, f_cfg, coke_cfg)
+        W_c[i, :] = _gauss_kernel(tr["drop_radius"], sig_c)
+
+    W_f = np.zeros((nf, n_fast), dtype=float)
+    v_imp_f = np.zeros(nf, dtype=float)
+    for j, ang in enumerate(fer_angles):
+        tr = simulate_free_fall(ang, f_cfg, coupled_mat)
+        W_f[j, :] = _gauss_kernel(tr["drop_radius"], sig_f)
+        v_imp_f[j] = tr["v_impact"]
+
+    tot_vs_all = (fer_mass_tot * sh["sinter"]) / mats["sinter"]["bulk_density"]
+    tot_vp_all = (fer_mass_tot * sh["pellet"]) / mats["pellet"]["bulk_density"]
+    tot_vo_all = (fer_mass_tot * sh["iron_ore"]) / mats["iron_ore"]["bulk_density"]
+
+    cache = {}
+    def _eval_fast(cu, fu):
+        key = (tuple(cu.tolist()), tuple(fu.tolist()))
+        if key in cache:
+            return cache[key]
+        cf = cu / max(float(np.sum(cu)), 1e-9)
+        ff = fu / max(float(np.sum(fu)), 1e-9)
+        coke_dep = (coke_mass_tot / rho_c) * (cf @ W_c)
+        vc_pre, _ = relax_single_layer(coke_dep, base_h, bin_areas, dr, coke_cfg["angle_of_repose"], iterations=65, round_len_m=cyc_rl)
+        fer_w_tot = ff @ W_f
+        fer_mom = (fer_mass_tot * ((ff * v_imp_f) @ W_f)) / bin_areas
+        vc_post, hc_post = apply_coke_push(vc_pre, fer_mom, r_centers, base_h, bin_areas, dr, r_throat, coke_cfg["angle_of_repose"], round_len_m=cyc_rl)
+        vs, vp, vo = relax_mixed_ferrous_layer(
+            tot_vs_all * fer_w_tot, tot_vp_all * fer_w_tot, tot_vo_all * fer_w_tot,
+            hc_post, bin_areas, dr,
+            mats["sinter"]["angle_of_repose"], mats["pellet"]["angle_of_repose"], mats["iron_ore"]["angle_of_repose"],
+            sh["sinter"], sh["iron_ore"], roll_all, iterations=70,
+        )
+        if cyc_rl > 0.0:
+            vs, vp, vo = smooth_granular_profile([vs, vp, vo], hc_post, bin_areas, dr, length_scale_m=cyc_rl)
+        m_c = vc_post * rho_c
+        m_f = vs * mats["sinter"]["bulk_density"] + vp * mats["pellet"]["bulk_density"] + vo * mats["iron_ore"]["bulk_density"]
+        ocs = []
+        for zm in z_masks:
+            mc_z = float(np.sum(m_c[zm]))
+            mf_z = float(np.sum(m_f[zm]))
+            ocs.append((mf_z / mc_z) if mc_z > 10.0 else 40.0)
+        res = np.array(ocs, dtype=float)
+        cache[key] = res
+        return res
+
+    c_ord = list(np.argsort(coke_angles))[::-1]
+    f_ord = list(np.argsort(fer_angles))[::-1]
+
+    def _loss(oc_vec, w_vec):
+        rel = (oc_vec - t_oc) / np.maximum(t_oc, 0.5)
+        return float(np.sum(w_vec * (rel ** 2)))
+
+    def _greedy_tune(cu_init, fu_init, w_vec, max_iters=10):
+        cu = cu_init.copy()
+        fu = fu_init.copy()
+        best_l = _loss(_eval_fast(cu, fu), w_vec)
+        step_u = 2 if (c_units >= 12 or f_units >= 10) else 1
+
+        c_picks = sorted(set([c_ord[0], c_ord[len(c_ord) // 2], c_ord[-1]] + ([c_ord[1], c_ord[-2]] if nc >= 4 else [])))
+        f_picks = sorted(set([f_ord[0], f_ord[len(f_ord) // 2], f_ord[-1]] + ([f_ord[1], f_ord[-2]] if nf >= 4 else [])))
+
+        for it in range(max_iters):
+            s = step_u if it < 5 else 1
+            best_move = None
+            moves = []
+            if tune_c and nc >= 2:
+                for i in c_picks:
+                    if cu[i] <= s:
+                        continue
+                    for j in c_picks:
+                        if i != j:
+                            moves.append(("c", i, j, s))
+            if tune_f and nf >= 2:
+                for i in f_picks:
+                    if fu[i] <= s:
+                        continue
+                    for j in f_picks:
+                        if i != j:
+                            moves.append(("f", i, j, s))
+
+            for kind, i, j, ds in moves:
+                if kind == "c":
+                    cu[i] -= ds; cu[j] += ds
+                    lv = _loss(_eval_fast(cu, fu), w_vec)
+                    cu[i] += ds; cu[j] -= ds
+                else:
+                    fu[i] -= ds; fu[j] += ds
+                    lv = _loss(_eval_fast(cu, fu), w_vec)
+                    fu[i] += ds; fu[j] -= ds
+                if lv + 1e-6 < best_l:
+                    best_l = lv
+                    best_move = (kind, i, j, ds)
+
+            if best_move is None:
+                if s > 1:
+                    step_u = 1
+                    continue
+                break
+            kind, i, j, ds = best_move
+            if kind == "c":
+                cu[i] -= ds; cu[j] += ds
+            else:
+                fu[i] -= ds; fu[j] += ds
+        return cu, fu, best_l
+
+    profiles = [
+        ("Best Target Fit",      np.array([1.3, 1.0, 1.3])),
+        ("Center-Open Priority", np.array([2.8, 0.7, 0.9])),
+        ("Wall-Burden Priority", np.array([0.8, 0.9, 2.8])),
+    ]
+
+    raw_cands = []
+    seen = set()
+    for pname, wv in profiles:
+        cu, fu, _ = _greedy_tune(base_cu, base_fu, wv, max_iters=10)
+        key = (tuple(cu.tolist()), tuple(fu.tolist()))
+        if key in seen:
+            cu2, fu2 = cu.copy(), fu.copy()
+            if "Center" in pname and tune_c and nc >= 2 and cu2[c_ord[0]] > 1:
+                cu2[c_ord[0]] -= 1; cu2[c_ord[-1]] += 1
+            elif "Wall" in pname and tune_f and nf >= 2 and fu2[f_ord[-1]] > 1:
+                fu2[f_ord[-1]] -= 1; fu2[f_ord[0]] += 1
+            elif tune_c and nc >= 2 and cu2[c_ord[-1]] > 1:
+                cu2[c_ord[-1]] -= 1; cu2[c_ord[0]] += 1
+            cu, fu = cu2, fu2
+            key = (tuple(cu.tolist()), tuple(fu.tolist()))
+        seen.add(key)
+        c_str = ", ".join(f"{a:g}:{u*q_step:g}" for a, u in zip(coke_angles, cu))
+        f_str = ", ".join(f"{a:g}:{u*q_step:g}" for a, u in zip(fer_angles, fu))
+        raw_cands.append((pname, c_str, f_str))
+
+    # Verify Top 3 candidates with full multi-cycle BLT physics
+    verified = []
+    for idx, (pname, c_str, f_str) in enumerate(raw_cands):
+        cfg_c = copy.deepcopy(cfg)
+        cfg_c["blt"]["coke_chart"] = c_str
+        cfg_c["blt"]["fer_chart"] = f_str
+        fc_i, cc_i, mc_i = build_blt_configs_from_unified(cfg_c, burden_res)
+        nb = 60 if idx == 0 else 42
+        ncy = 3 if idx == 0 else 2
+        sim = run_full_blt_simulation(fc_i, cc_i, mc_i, n_bins=nb, n_cycles=ncy)
+        zs = sim["zone_stats"]
+        oc_vals = [z["oc"] if math.isfinite(z["oc"]) else 99.0 for z in zs]
+        gas_vals = [z["gas_share_pct"] for z in zs]
+        err_rms = float(np.sqrt(np.mean(((np.array(oc_vals) - t_oc) / np.maximum(t_oc, 0.5)) ** 2))) * 100.0
+        verified.append({
+            "rank": idx + 1,
+            "label": pname,
+            "coke_chart": c_str,
+            "fer_chart": f_str,
+            "oc": (oc_vals[0], oc_vals[1], oc_vals[2]),
+            "gas_pct": (gas_vals[0], gas_vals[1], gas_vals[2]),
+            "err_pct": err_rms,
+            "wall_hit": bool(sim["drift_info"]["wall_hit"]),
+        })
+
+    verified.sort(key=lambda x: x["err_pct"])
+    for rk, item in enumerate(verified, start=1):
+        item["rank"] = rk
+
+    return {
+        "ok": True,
+        "mean_oc": mean_oc,
+        "targets": (float(target_ctr_oc), float(target_mid_oc), float(target_wal_oc)),
+        "tune_mode": tune_mode,
+        "candidates": verified,
+    }
+
+
+# ------------------------------------------------------------------------------
+# SOLVER 3: COUPLED "TARGET-LOCK" BLAST & FUEL SOLVER (SIMULTANEOUS BALANCE)
+# ------------------------------------------------------------------------------
+def solve_target_lock_blast(
+    cfg, burden_res, bf52_res,
+    target_raft, target_bgv, new_pci_rate, new_hbt_c,
+    mode="RAFT+BGV (O2+Wind)",
+    coke_rr=0.85,
+    hbt_coke_credit=1.5,
+):
+    """
+    Simultaneous coupled root solver using the app's exact compute_burden + compute_bf52
+    physics. Locks RAFT (and optionally Bosh Gas Volume) while changing PCI rate and/or
+    HBT, solving exact O2 Flow, Cold Blast Wind, Steam trim, and Coke Batch adjustment.
+    """
+    sim_cfg = copy.deepcopy(cfg)
+    base_pci = safe_float(cfg["meta"].get("pci_rate_kg_thm", 155.0))
+    base_hbt = safe_float(cfg["blast"].get("hbt_c", 1050.0))
+    base_cb = safe_float(cfg["blast"].get("cold_blast_nm3hr", 130000.0))
+    base_o2 = safe_float(cfg["blast"].get("o2_flow_nm3hr", 4500.0))
+    base_stm = safe_float(cfg["blast"].get("steam_tph", 2.0))
+    base_raft = bf52_res["vals"].get("r01") or 2100.0
+    base_bgv = bf52_res["vals"].get("r03") or 2.8
+
+    new_pci = max(0.0, safe_float(new_pci_rate, base_pci))
+    new_hbt = max(400.0, min(1350.0, safe_float(new_hbt_c, base_hbt)))
+    tgt_raft = max(1400.0, min(2600.0, safe_float(target_raft, base_raft)))
+    tgt_bgv = max(0.5, min(20.0, safe_float(target_bgv, base_bgv)))
+
+    sim_cfg["meta"]["pci_rate_kg_thm"] = new_pci
+    sim_cfg["blast"]["hbt_c"] = new_hbt
+
+    d_pci = new_pci - base_pci
+    d_hbt = new_hbt - base_hbt
+    d_coke_dry_thm = -(safe_float(coke_rr, 0.85) * d_pci) - (safe_float(hbt_coke_credit, 1.5) * d_hbt / 10.0)
+
+    hm_t = burden_res.get("hm_ton", 15.0)
+    avg_ck_moist = burden_res.get("avg_coke_moist", 3.5)
+    dry_fac = max(0.5, 1.0 - avg_ck_moist / 100.0)
+    d_coke_wet_ch = (d_coke_dry_thm * hm_t) / dry_fac
+
+    br_new = compute_burden(sim_cfg)
+
+    def _eval_pair(cb_val, o2_val, stm_val):
+        c_tmp = copy.deepcopy(sim_cfg)
+        c_tmp["blast"]["cold_blast_nm3hr"] = max(20000.0, cb_val)
+        c_tmp["blast"]["o2_flow_nm3hr"] = max(0.0, o2_val)
+        c_tmp["blast"]["steam_tph"] = max(0.0, stm_val)
+        r52 = compute_bf52(c_tmp, br_new)
+        return r52["vals"].get("r01"), r52["vals"].get("r03"), r52
+
+    cb_sol, o2_sol, stm_sol = base_cb, base_o2, base_stm
+    warnings = []
+    converged = False
+
+    if mode == "RAFT+BGV (O2+Wind)":
+        x = np.array([base_cb, base_o2], dtype=float)
+        for _ in range(18):
+            r_v, b_v, _ = _eval_pair(x[0], x[1], stm_sol)
+            if r_v is None or b_v is None:
+                break
+            f0 = np.array([r_v - tgt_raft, b_v - tgt_bgv], dtype=float)
+            if abs(f0[0]) < 0.25 and abs(f0[1]) < 0.002:
+                converged = True
+                break
+            h0, h1 = max(200.0, 0.005 * x[0]), max(50.0, 0.01 * max(x[1], 1000.0))
+            r_dx, b_dx, _ = _eval_pair(x[0] + h0, x[1], stm_sol)
+            r_dy, b_dy, _ = _eval_pair(x[0], x[1] + h1, stm_sol)
+            J = np.array([
+                [(r_dx - r_v) / h0, (r_dy - r_v) / h1],
+                [(b_dx - b_v) / h0, (b_dy - b_v) / h1],
+            ], dtype=float)
+            if abs(float(np.linalg.det(J))) < 1e-12:
+                break
+            step = np.linalg.solve(J, -f0)
+            x_new = x + 0.85 * step
+            x[0] = float(np.clip(x_new[0], 20000.0, 600000.0))
+            x[1] = float(np.clip(x_new[1], 0.0, 60000.0))
+        cb_sol, o2_sol = float(x[0]), float(x[1])
+        if o2_sol <= 1.0:
+            warnings.append("O2 hit 0 Nm3/hr floor — add Steam or cut HBT to lower RAFT further.")
+
+    elif mode == "RAFT+BGV (Stm+Wind)":
+        x = np.array([base_cb, base_stm], dtype=float)
+        for _ in range(18):
+            r_v, b_v, _ = _eval_pair(x[0], o2_sol, x[1])
+            if r_v is None or b_v is None:
+                break
+            f0 = np.array([r_v - tgt_raft, b_v - tgt_bgv], dtype=float)
+            if abs(f0[0]) < 0.25 and abs(f0[1]) < 0.002:
+                converged = True
+                break
+            h0, h1 = max(200.0, 0.005 * x[0]), 0.05
+            r_dx, b_dx, _ = _eval_pair(x[0] + h0, o2_sol, x[1])
+            r_dy, b_dy, _ = _eval_pair(x[0], o2_sol, x[1] + h1)
+            J = np.array([
+                [(r_dx - r_v) / h0, (r_dy - r_v) / h1],
+                [(b_dx - b_v) / h0, (b_dy - b_v) / h1],
+            ], dtype=float)
+            if abs(float(np.linalg.det(J))) < 1e-12:
+                break
+            step = np.linalg.solve(J, -f0)
+            x_new = x + 0.85 * step
+            x[0] = float(np.clip(x_new[0], 20000.0, 600000.0))
+            x[1] = float(np.clip(x_new[1], 0.0, 25.0))
+        cb_sol, stm_sol = float(x[0]), float(x[1])
+        if stm_sol <= 0.01:
+            warnings.append("Steam hit 0 t/hr floor — raise O2 or HBT to hit Target RAFT.")
+
+    elif mode == "RAFT Only (O2 Flow)":
+        o2_v = base_o2
+        for _ in range(18):
+            r_v, _, _ = _eval_pair(cb_sol, o2_v, stm_sol)
+            if r_v is None:
+                break
+            err = r_v - tgt_raft
+            if abs(err) < 0.25:
+                converged = True
+                break
+            h = 80.0
+            r_p, _, _ = _eval_pair(cb_sol, o2_v + h, stm_sol)
+            slope = (r_p - r_v) / h
+            if abs(slope) < 1e-9:
+                break
+            o2_v = float(np.clip(o2_v - 0.85 * err / slope, 0.0, 60000.0))
+        o2_sol = o2_v
+        if o2_sol <= 1.0:
+            warnings.append("O2 hit 0 Nm3/hr floor — add Steam to reduce RAFT further.")
+
+    else:
+        st_v = base_stm
+        for _ in range(18):
+            r_v, _, _ = _eval_pair(cb_sol, o2_sol, st_v)
+            if r_v is None:
+                break
+            err = r_v - tgt_raft
+            if abs(err) < 0.25:
+                converged = True
+                break
+            h = 0.05
+            r_p, _, _ = _eval_pair(cb_sol, o2_sol, st_v + h)
+            slope = (r_p - r_v) / h
+            if abs(slope) < 1e-9:
+                break
+            st_v = float(np.clip(st_v - 0.85 * err / slope, 0.0, 25.0))
+        stm_sol = st_v
+        if stm_sol <= 0.01:
+            warnings.append("Steam hit 0 t/hr floor — add O2 or HBT to reach Target RAFT.")
+
+    sim_cfg["blast"]["cold_blast_nm3hr"] = round(cb_sol, 0)
+    sim_cfg["blast"]["o2_flow_nm3hr"] = round(o2_sol, 0)
+    sim_cfg["blast"]["steam_tph"] = round(stm_sol, 2)
+
+    cfg_with_coke = apply_what_if_to_cfg(sim_cfg, {"coke_kg_delta": d_coke_wet_ch})
+    br_final = compute_burden(cfg_with_coke)
+    bf52_final = compute_bf52(cfg_with_coke, br_final)
+    fv = bf52_final["vals"]
+    bv = bf52_res["vals"]
+
+    if not converged:
+        warnings.append("Target sits near physical clamp limit; closest feasible point shown.")
+
+    return {
+        "ok": True,
+        "converged": converged,
+        "mode": mode,
+        "warnings": warnings,
+        "solved_cfg": cfg_with_coke,
+        "solved_cfg_blast_only": sim_cfg,
+        "levers": {
+            "cold_blast": (base_cb, round(cb_sol, 0)),
+            "o2_flow": (base_o2, round(o2_sol, 0)),
+            "steam_tph": (base_stm, round(stm_sol, 2)),
+            "hbt_c": (base_hbt, new_hbt),
+            "pci_rate": (base_pci, new_pci),
+            "coke_wet_ch": (burden_res["grp_wet"]["Met Coke"], br_final["grp_wet"]["Met Coke"]),
+            "d_coke_wet_ch": d_coke_wet_ch,
+            "d_coke_dry_thm": d_coke_dry_thm,
+        },
+        "outcomes": {
+            "raft": (bv.get("r01"), fv.get("r01")),
+            "bgv": (bv.get("r03"), fv.get("r03")),
+            "o2_enr": (bv.get("r07"), fv.get("r07")),
+            "tot_hum": (bv.get("r_hum"), fv.get("r_hum")),
+            "tuy_vel": (bv.get("r49"), fv.get("r49")),
+            "perm_k": (bv.get("r08"), fv.get("r08")),
+            "fuel_rate": (burden_res["fuel_rate"], br_final["fuel_rate"]),
+            "tot_coke": (burden_res["tot_coke"], br_final["tot_coke"]),
+            "b2": (burden_res["b2"], br_final["b2"]),
+        },
+    }
+
+
+# ------------------------------------------------------------------------------
+# SOLVER 4: ACTUAL-VS.-THEORETICAL BACK-CALCULATOR (HIDDEN ERROR FINDER)
+# ------------------------------------------------------------------------------
+def solve_actual_vs_theoretical(
+    cfg, burden_res,
+    actual_hm_t_day, actual_charges_day,
+    act_cao, act_sio2, act_mgo, act_al2o3, act_hm_si,
+):
+    """
+    Invert cast-to-burden discrepancies via Al2O3 internal tracer + regularized
+    least-squares Jacobian inversion to pinpoint hidden weigh-feeder, coke-moisture,
+    Fe-yield, or sinter assay drifts.
+    """
+    act_chg = max(1.0, safe_float(actual_charges_day, safe_float(cfg["meta"]["charge_rate_hr"]) * 24.0))
+    act_hm_day = max(1.0, safe_float(actual_hm_t_day, burden_res["hm_day"]))
+    act_hm_ch = act_hm_day / act_chg
+
+    theo_hm_ch = max(1e-6, burden_res["hm_ton"])
+    theo_b2 = burden_res["b2"]
+    theo_slag_vol = burden_res["slag_vol"]
+
+    c_a = safe_float(act_cao, burden_res["cao_pct"])
+    s_a = safe_float(act_sio2, burden_res["sio2_pct"])
+    m_a = safe_float(act_mgo, burden_res["mgo_pct"])
+    a_a = safe_float(act_al2o3, burden_res["al2o3_pct"])
+    si_a = safe_float(act_hm_si, safe_float(cfg["hm_targets"]["si_pct"], 0.60))
+
+    act_b2 = (c_a / s_a) if s_a > 0.0 else 0.0
+    act_b3 = ((c_a + m_a) / s_a) if s_a > 0.0 else 0.0
+
+    tot_al_kg = burden_res["tot"]["al2o3"]
+    est_slag_kg_ch = (tot_al_kg / (a_a / 100.0)) if a_a > 0.5 else burden_res["slag_kg"]
+    est_slag_vol = est_slag_kg_ch / max(act_hm_ch, 1e-6)
+
+    base_fe_y = safe_float(cfg["params"].get("fe_yield_pct", 98.48), 98.48)
+    implied_fe_y = base_fe_y * (act_hm_ch / theo_hm_ch)
+    fe_loss_kg_ch = (theo_hm_ch - act_hm_ch) * 1000.0 * (burden_res["fe_hm_pct"] / 100.0)
+    scale_drift_pct = ((act_hm_ch / theo_hm_ch) - 1.0) * 100.0
+
+    cfg0 = copy.deepcopy(cfg)
+    cfg0["hm_targets"]["si_pct"] = si_a
+    r0 = compute_burden(cfg0)
+    y0 = np.array([r0["hm_ton"], r0["cao_pct"], r0["sio2_pct"], r0["mgo_pct"], r0["al2o3_pct"]], dtype=float)
+    y_act = np.array([act_hm_ch, c_a, s_a, m_a, a_a], dtype=float)
+    dy = y_act - y0
+
+    w_out = np.array([1.0 / 0.25, 1.0 / 0.60, 1.0 / 0.60, 1.0 / 0.35, 1.0 / 0.40], dtype=float)
+
+    def _perturb_cfg(idx, delta):
+        c = copy.deepcopy(cfg0)
+        if idx == 0:
+            c["params"]["fe_yield_pct"] = max(50.0, safe_float(c["params"]["fe_yield_pct"]) + delta)
+        elif idx == 1:
+            for m in c["materials"]:
+                if m["cat"] == "Sinter":
+                    m["cao"] = max(0.0, safe_float(m["cao"]) + delta)
+        elif idx == 2:
+            for m in c["materials"]:
+                if m["cat"] == "Sinter":
+                    m["sio2"] = max(0.1, safe_float(m["sio2"]) + delta)
+        elif idx == 3:
+            for m in c["materials"]:
+                if m["id"] == "dolomite":
+                    m["wet_kg"] = max(0.0, safe_float(m["wet_kg"]) + delta)
+        elif idx == 4:
+            for m in c["materials"]:
+                if m["id"] == "quartzite":
+                    m["wet_kg"] = max(0.0, safe_float(m["wet_kg"]) + delta)
+        elif idx == 5:
+            for m in c["materials"]:
+                if m["cat"] == "Met Coke":
+                    m["moist"] = max(0.0, min(25.0, safe_float(m["moist"]) + delta))
+        r_p = compute_burden(c)
+        return np.array([r_p["hm_ton"], r_p["cao_pct"], r_p["sio2_pct"], r_p["mgo_pct"], r_p["al2o3_pct"]], dtype=float)
+
+    params_meta = [
+        ("Fe Yield / Scale Drift", "%",     1.0,  2.5),
+        ("Sinter CaO% Assay",      "% abs", 0.4,  0.8),
+        ("Sinter SiO2% Assay",     "% abs", 0.4,  0.8),
+        ("Dolomite Feeder Drift",  "kg/ch", 40.0, 80.0),
+        ("Quartzite Feeder Drift", "kg/ch", 40.0, 80.0),
+        ("Coke Moisture Drift",    "% abs", 1.5,  3.0),
+    ]
+    n_p = len(params_meta)
+    J = np.zeros((5, n_p), dtype=float)
+    prior_scales = np.array([pm[3] for pm in params_meta], dtype=float)
+
+    for j, (_, _, step, _) in enumerate(params_meta):
+        yp = _perturb_cfg(j, step)
+        J[:, j] = (yp - y0) / step
+
+    Jw = J * w_out[:, None]
+    dyw = dy * w_out
+    lam = 0.25
+    A = np.vstack([Jw, np.diag(np.sqrt(lam) / prior_scales)])
+    b = np.concatenate([dyw, np.zeros(n_p)])
+    dp, *_ = np.linalg.lstsq(A, b, rcond=None)
+
+    norm0 = float(np.linalg.norm(dyw))
+    res_comb = float(np.linalg.norm(Jw @ dp - dyw))
+    fit_pct = max(0.0, min(100.0, 100.0 * (1.0 - res_comb / max(norm0, 1e-9)))) if norm0 > 1e-4 else 100.0
+
+    suspects = []
+    for j, (name, unit, _, p_scale) in enumerate(params_meta):
+        col = Jw[:, j]
+        denom = float(np.dot(col, col)) + (0.15 / (p_scale ** 2))
+        alpha = float(np.dot(col, dyw)) / max(denom, 1e-12)
+        res_j = float(np.linalg.norm(col * alpha - dyw))
+        expl = max(0.0, 100.0 * (1.0 - (res_j / max(norm0, 1e-9)) ** 2)) if norm0 > 1e-4 else 0.0
+        suspects.append({
+            "name": name,
+            "unit": unit,
+            "joint_delta": float(dp[j]),
+            "single_delta": alpha,
+            "explain_pct": expl,
+        })
+    suspects.sort(key=lambda s: -s["explain_pct"])
+
+    return {
+        "ok": True,
+        "theo_hm_ch": theo_hm_ch,
+        "act_hm_ch": act_hm_ch,
+        "theo_b2": theo_b2,
+        "act_b2": act_b2,
+        "act_b3": act_b3,
+        "theo_slag_vol": theo_slag_vol,
+        "est_slag_vol": est_slag_vol,
+        "base_fe_y": base_fe_y,
+        "implied_fe_y": implied_fe_y,
+        "fe_loss_kg_ch": fe_loss_kg_ch,
+        "scale_drift_pct": scale_drift_pct,
+        "fit_pct": fit_pct,
+        "dy_b2": act_b2 - theo_b2,
+        "dy_mgo": m_a - burden_res["mgo_pct"],
+        "dy_al": a_a - burden_res["al2o3_pct"],
+        "suspects": suspects,
+    }
+
+
+# ------------------------------------------------------------------------------
+# SOLVER 5: SHUTDOWN / WATER-LEAK RECOVERY & BURDEN-WAVE ARRIVAL CLOCK
+# ------------------------------------------------------------------------------
+def solve_shutdown_recovery(
+    cfg, burden_res,
+    mode="Planned Stop",
+    duration_hr=8.0,
+    water_leak_lpm=0.0,
+    leak_duration_min=30.0,
+    light_charges=6,
+):
+    """
+    Calculate coke blank tonnes, ash-flux compensation, lightened metallic step-up
+    schedule, and safe wind ramp for either a Planned Stoppage/Banking or a Tuyere
+    Water Leak / Chill-Hearth upset.
+    """
+    p = cfg["params"]
+    wv = max(100.0, safe_float(p.get("working_vol_m3", 581.0)))
+    coke_batch_kg = max(500.0, burden_res["grp_wet"]["Met Coke"])
+    met_batch_kg = max(1000.0, burden_res["grp_wet"]["Metallic"])
+    base_pci = burden_res["pci_rate"]
+    ck_blend = burden_res["blends"]["Met Coke"]
+    ck_fc = max(60.0, ck_blend["fc"] if ck_blend["fc"] > 10.0 else 85.0)
+    ck_sio2 = ck_blend["sio2"] if ck_blend["sio2"] > 0.5 else 6.7
+    ck_cao = ck_blend["cao"] if ck_blend["cao"] > 0.0 else 0.45
+    ck_moist = ck_blend["moist"] if ck_blend["moist"] >= 0.0 else 3.5
+
+    tgt_b2 = safe_float(cfg["flux_advisor"].get("target_b2", 1.15), 1.15)
+    n_light = max(3, min(12, int(round(safe_float(light_charges, 6)))))
+    dur_h = max(0.0, safe_float(duration_hr, 8.0))
+    leak_lpm = max(0.0, safe_float(water_leak_lpm, 0.0))
+    leak_min = max(0.0, safe_float(leak_duration_min, 30.0))
+
+    if mode == "Water Leak / Chill":
+        water_kg = leak_lpm * leak_min
+        heat_sink_gcal = (water_kg * 2650.0) / 1e6
+        eff_kcal_per_kg_wet = 2350.0 * (ck_fc / 100.0) * (1.0 - ck_moist / 100.0)
+        extra_coke_kg = ((water_kg * 2650.0) / max(eff_kcal_per_kg_wet, 500.0)) * 1.15
+        extra_coke_t = extra_coke_kg / 1000.0
+        hm_4hr = max(1.0, burden_res["hm_hr"] * 4.0)
+        eq_coke_rate_boost = (extra_coke_kg * (1.0 - ck_moist / 100.0)) / hm_4hr
+        pci_cut = min(base_pci, round(min(80.0, max(15.0, 3.0 * eq_coke_rate_boost)), 0)) if water_kg > 50.0 else 0.0
+        start_met_pct = max(55.0, min(92.0, 100.0 - min(42.0, (water_kg / max(wv, 200.0)) * 18.0)))
+        headline = (
+            f"Water Ingress: {water_kg:,.0f} L ({heat_sink_gcal:.2f} Gcal heat sink) -> "
+            f"Extra Coke: {extra_coke_t:.2f} t | Cut PCI by -{pci_cut:.0f} kg/t"
+        )
+        ramp = [
+            ("0-1 hr",  "Isolate leaking tuyere; hold 65-75% wind, max HBT, cut PCI"),
+            ("1-3 hr",  "Monitor HM Temp & [Si]; dump coke blank + lightened charges"),
+            ("3-6 hr",  "Resume PCI gradually once cast Temp > 1470 C & slag fluid"),
+            ("6+ hr",   "Return to 100% wind & normal metallic ratio after wave clears"),
+        ]
+    else:
+        blank_per_100 = max(0.08, 0.08 + 0.036 * dur_h - 0.00024 * (min(dur_h, 60.0) ** 2))
+        extra_coke_t = (wv / 100.0) * blank_per_100
+        extra_coke_kg = extra_coke_t * 1000.0
+        pci_cut = min(base_pci, 100.0 if dur_h >= 6.0 else 40.0)
+        start_met_pct = max(50.0, min(90.0, 92.0 - 1.6 * min(dur_h, 24.0)))
+        headline = (
+            f"Stoppage {dur_h:.1f} hr ({wv:.0f} m3 WV) -> "
+            f"Coke Blank: {extra_coke_t:.2f} t ({extra_coke_kg/coke_batch_kg:.1f} coke batches)"
+        )
+        ramp = [
+            ("0-0.5 hr", "Open 50-60% tuyeres; 35-45% wind, 0 PCI, HBT >= 950 C"),
+            ("0.5-2 hr", "Open to 80% tuyeres; ramp 65% wind, verify first slag drainage"),
+            ("2-4 hr",   "Open 100% tuyeres; 85% wind, start low PCI (50-70 kg/t)"),
+            ("4-8 hr",   "100% wind & normal PCI once stockline descent & Cast Temp steady"),
+        ]
+
+    dry_extra_ck = extra_coke_kg * (1.0 - ck_moist / 100.0)
+    ash_sio2_kg = dry_extra_ck * (ck_sio2 / 100.0)
+    ash_cao_kg = dry_extra_ck * (ck_cao / 100.0)
+    cao_need_kg = max(0.0, tgt_b2 * ash_sio2_kg - ash_cao_kg)
+
+    dol_m = burden_res["mats_by_id"]["dolomite"]
+    ls_m = burden_res["mats_by_id"]["limestone"]
+    dol_cao_eff = (1.0 - safe_float(dol_m["moist"]) / 100.0) * (safe_float(dol_m["cao"]) / 100.0)
+    ls_cao_eff = (1.0 - safe_float(ls_m["moist"]) / 100.0) * (safe_float(ls_m["cao"]) / 100.0)
+    extra_dol_kg = (0.40 * cao_need_kg) / max(dol_cao_eff, 0.15)
+    extra_ls_kg = (0.60 * cao_need_kg) / max(ls_cao_eff, 0.30)
+
+    pcts = np.linspace(start_met_pct, 100.0, n_light)
+    step_rows = []
+    for i, mpct in enumerate(pcts, start=1):
+        m_kg = met_batch_kg * (mpct / 100.0)
+        oc_r = m_kg / max(coke_batch_kg, 1.0)
+        step_rows.append({
+            "step": i,
+            "met_pct": float(mpct),
+            "met_kg": float(m_kg),
+            "coke_kg": float(coke_batch_kg),
+            "oc": float(oc_r),
+        })
+
+    return {
+        "ok": True,
+        "mode": mode,
+        "headline": headline,
+        "extra_coke_t": extra_coke_t,
+        "extra_coke_batches": extra_coke_kg / coke_batch_kg,
+        "extra_dol_kg": extra_dol_kg,
+        "extra_ls_kg": extra_ls_kg,
+        "pci_cut": pci_cut,
+        "steps": step_rows,
+        "ramp": ramp,
+    }
+
+
+def solve_burden_wave_clock(
+    cfg, burden_res,
+    start_time_hhmm="08:00",
+    change_charge_no=100,
+    current_charge_no=100,
+    casts_per_day=10.0,
+):
+    """
+    Plug-flow Burden-Change Arrival Clock:
+    Predicts exact clock times and cast offsets when a burden change at charge #N
+    reaches the Upper Stack, Cohesive Zone, Tuyeres, First Cast Response & Steady State.
+    """
+    ch_hr = max(0.5, safe_float(cfg["meta"].get("charge_rate_hr", 7.0), 7.0))
+    res_hr = burden_res.get("res_hr", 6.5)
+    if res_hr <= 0.1:
+        res_hr = 6.5
+    chg_to_tuy = burden_res.get("burden_tuy", res_hr * ch_hr)
+    c_chg = int(round(safe_float(change_charge_no, 100)))
+    c_now = int(round(safe_float(current_charge_no, c_chg)))
+    casts_d = max(1.0, safe_float(casts_per_day, 10.0))
+    hr_per_cast = 24.0 / casts_d
+
+    try:
+        parts = str(start_time_hhmm).strip().replace(".", ":").split(":")
+        hh = int(parts[0]) % 24
+        mm = int(parts[1]) % 60 if len(parts) > 1 else 0
+    except Exception:
+        hh, mm = 8, 0
+
+    now_dt = datetime.datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
+    elapsed_since_change_hr = (c_now - c_chg) / ch_hr
+
+    stages = [
+        ("1. Thermal Reserve (35% WV)",  0.35 * res_hr,        0.35 * chg_to_tuy),
+        ("2. Cohesive Zone (65% WV)",    0.65 * res_hr,        0.65 * chg_to_tuy),
+        ("3. Tuyere / Raceway (95% WV)", 0.95 * res_hr,        0.95 * chg_to_tuy),
+        ("4. First Cast Shift (B2/Si)",  1.00 * res_hr + 1.0,  1.00 * chg_to_tuy + ch_hr * 1.0),
+        ("5. 90% Steady-State Cast",     1.00 * res_hr + 2.5,  1.00 * chg_to_tuy + ch_hr * 2.5),
+    ]
+
+    milestones = []
+    for name, hr_from_chg, ch_offset in stages:
+        rem_hr = hr_from_chg - elapsed_since_change_hr
+        arr_dt = now_dt + datetime.timedelta(hours=hr_from_chg)
+        day_diff = (arr_dt.date() - now_dt.date()).days
+        day_tag = f" (+{day_diff}d)" if day_diff > 0 else ""
+        cast_off = hr_from_chg / hr_per_cast
+        milestones.append({
+            "stage": name,
+            "at_charge": int(round(c_chg + ch_offset)),
+            "hr_total": hr_from_chg,
+            "rem_hr": rem_hr,
+            "clock_str": arr_dt.strftime("%H:%M") + day_tag,
+            "cast_offset": cast_off,
+            "status": "PASSED" if rem_hr <= 0.0 else f"in {rem_hr:.1f}h",
+        })
+
+    return {
+        "ok": True,
+        "res_hr": res_hr,
+        "chg_to_tuy": chg_to_tuy,
+        "ch_hr": ch_hr,
+        "hr_per_cast": hr_per_cast,
+        "change_charge": c_chg,
+        "current_charge": c_now,
+        "milestones": milestones,
+    }
+
+
+# ------------------------------------------------------------------------------
+# SOLVER 6: UNEVEN TUYERE RING, RACEWAY DEPTH, PCI m-FACTOR & SHIFT AVERAGER
+# ------------------------------------------------------------------------------
+def parse_tuyere_ring_spec(spec_str, default_n=18, default_dia_mm=120.0):
+    """
+    Parse tuyere ring string like '16x120, 1x110, 1x0' or '18x120' into
+    [(count, dia_mm), ...]. Diameter <= 0 represents plugged/blanked tuyeres.
+    """
+    raw = str(spec_str or "").strip()
+    if not raw:
+        return [(int(max(1, round(default_n))), float(default_dia_mm))]
+    groups = []
+    for tok in raw.replace(";", ",").split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        low = tok.lower().replace("*", "x")
+        if "x" in low:
+            c_s, d_s = low.split("x", 1)
+            cnt = int(round(float(c_s.strip())))
+            dia = float(d_s.strip())
+            if cnt <= 0 or dia < 0.0:
+                raise ValueError(f"Invalid tuyere group '{tok}'. Use e.g. 16x120, 1x110, 1x0.")
+            groups.append((cnt, dia))
+        else:
+            dia = float(low)
+            if dia < 0.0:
+                raise ValueError(f"Invalid tuyere diameter '{tok}'.")
+            groups.append((1, dia))
+    if not groups:
+        raise ValueError("Tuyere spec cannot be empty.")
+    return groups
+
+
+def solve_uneven_tuyeres(
+    cfg, burden_res, bf52_res,
+    tuyere_spec_str="",
+    pci_vm_pct=32.0,
+    coke_size_mm=45.0,
+):
+    """
+    Calculate actual blast velocity, kinetic energy (kJ/s), Wagstaff raceway
+    penetration depth (DR), per-tuyere PCI loading, PCI stoichiometric O2 ratio
+    (m-factor), O2/C ratio, estimated PCI burnout %, and unburnt char load.
+    """
+    p = cfg["params"]
+    bl = cfg["blast"]
+    pi_val = safe_float(p.get("pi_val", 3.141593), 3.141593)
+    t0_k = safe_float(p.get("t0_k", 273.15), 273.15)
+    air_o2 = safe_float(p.get("air_o2_pct", 21.0), 21.0)
+    molar_vol = safe_float(p.get("molar_vol", 22.4), 22.4)
+
+    def_n = safe_float(p.get("num_tuyeres", 18.0), 18.0)
+    def_d = safe_float(p.get("tuyere_dia_mm", 120.0), 120.0)
+    groups = parse_tuyere_ring_spec(tuyere_spec_str, default_n=def_n, default_dia_mm=def_d)
+
+    total_tuy = sum(c for c, _ in groups)
+    open_tuy = sum(c for c, d in groups if d > 0.0)
+    plugged_tuy = total_tuy - open_tuy
+    if open_tuy <= 0:
+        raise ValueError("At least 1 tuyere must be open (diameter > 0 mm).")
+
+    cb_wet = safe_float(bl.get("cold_blast_nm3hr", 130000.0))
+    o2_flow = safe_float(bl.get("o2_flow_nm3hr", 4500.0))
+    hbt = safe_float(bl.get("hbt_c", 1050.0))
+    hbp = safe_float(bl.get("hbp_bar", 2.60))
+
+    tot_blast_nm3_hr = cb_wet + o2_flow
+    q_act_m3_s = (tot_blast_nm3_hr / 3600.0) * ((hbt + t0_k) / t0_k) / max(1.0 + hbp, 0.2)
+
+    m_dot_tot_kg_s = (cb_wet * 1.293 + o2_flow * 1.429) / 3600.0
+    rho_blast_act = m_dot_tot_kg_s / max(q_act_m3_s, 1e-9)
+
+    tot_open_area = sum(c * (pi_val * ((d / 1000.0) ** 2) / 4.0) for c, d in groups if d > 0.0)
+    v_exit = q_act_m3_s / max(tot_open_area, 1e-9)
+
+    nom_area = def_n * (pi_val * ((def_d / 1000.0) ** 2) / 4.0)
+    v_nominal = q_act_m3_s / max(nom_area, 1e-9)
+
+    hearth_r = 0.5 * 0.84 * safe_float(p.get("belly_dia_m", 7.60), 7.60)
+    d_coke_m = max(0.020, safe_float(coke_size_mm, 45.0) / 1000.0)
+    rho_coke_part = 1050.0
+
+    pci_wet_hr = burden_res["pci"]["wet_kg_hr"]
+    pci_dry_hr = burden_res["pci"]["dry_kg_hr"]
+    pci_rate_dry = burden_res["pci_rate"]
+
+    group_rows = []
+    dr_list = []
+    ke_list = []
+    for cnt, d_mm in groups:
+        if d_mm <= 0.0:
+            group_rows.append({
+                "count": cnt, "dia_mm": 0.0, "status": "PLUGGED",
+                "vel_ms": 0.0, "ke_kjs": 0.0, "dr_m": 0.0,
+                "dr_pct_hr": 0.0, "pci_kg_hr": 0.0,
+            })
+            continue
+        d_m = d_mm / 1000.0
+        a_one = pi_val * (d_m ** 2) / 4.0
+        q_one = v_exit * a_one
+        m_one = rho_blast_act * q_one
+        ke_kjs = 0.5 * m_one * (v_exit ** 2) / 1000.0
+        rf_num = (rho_blast_act * (v_exit ** 2)) / (G * rho_coke_part * d_coke_m * 0.55)
+        dr_m = d_m * 0.62 * (max(rf_num, 1.0) ** 0.50)
+        pci_one = pci_wet_hr / open_tuy
+        dr_list.append(dr_m)
+        ke_list.append(ke_kjs)
+        st = "OK"
+        if v_exit > 265.0 or dr_m > 0.52 * hearth_r:
+            st = "HIGH VEL/DR"
+        elif v_exit < 175.0 or dr_m < 0.24 * hearth_r:
+            st = "SHALLOW"
+        group_rows.append({
+            "count": cnt, "dia_mm": d_mm, "status": st,
+            "vel_ms": v_exit, "ke_kjs": ke_kjs, "dr_m": dr_m,
+            "dr_pct_hr": (dr_m / max(hearth_r, 0.5)) * 100.0,
+            "pci_kg_hr": pci_one,
+        })
+
+    dry_wind = bf52_res.get("dry_wind_nm3") or cb_wet
+    o2_avail_nm3_hr = (air_o2 / 100.0) * dry_wind + o2_flow
+    coal_fc = safe_float(burden_res["mats_by_id"]["pci_1"]["fc"], 68.17)
+    coal_ash = safe_float(burden_res["mats_by_id"]["pci_1"]["ash"], 10.39)
+    coal_h2 = safe_float(cfg["assays"].get("coal_h2", 4.50), 4.50)
+    o2_enr = bf52_res["vals"].get("r07") or 0.0
+
+    vm_eff = max(5.0, min(45.0, safe_float(pci_vm_pct, 32.0)))
+    c_tot_pct = min(92.0, coal_fc + max(0.0, (100.0 - coal_ash - coal_fc) * 0.55))
+    c_pci_kg_hr = pci_dry_hr * (c_tot_pct / 100.0)
+    h2_pci_kg_hr = pci_dry_hr * (coal_h2 / 100.0)
+
+    o2_stoich_nm3_hr = ((c_pci_kg_hr / 12.011) + (h2_pci_kg_hr / 4.032)) * molar_vol
+    m_factor = (o2_avail_nm3_hr / o2_stoich_nm3_hr) if o2_stoich_nm3_hr > 1e-6 else 9.99
+    o2_c_ratio = (o2_avail_nm3_hr / max(c_pci_kg_hr, 1e-6)) if c_pci_kg_hr > 1e-6 else 9.99
+
+    if pci_dry_hr <= 1.0:
+        burnout_pct = 100.0
+        unburnt_char_thm = 0.0
+    else:
+        burnout_pct = (
+            62.0
+            + 0.42 * vm_eff
+            + 8.5 * np.tanh((m_factor - 1.05) / 0.45)
+            + 1.30 * o2_enr
+            + 0.015 * (hbt - 1050.0)
+        )
+        burnout_pct = float(np.clip(burnout_pct, 45.0, 96.0))
+        unburnt_char_thm = pci_rate_dry * (1.0 - coal_ash / 100.0) * (1.0 - burnout_pct / 100.0)
+
+    pci_overload_pct = (((def_n / open_tuy) - 1.0) * 100.0) if plugged_tuy > 0 else 0.0
+    char_verdict = (
+        "OK (Clean deadman)"
+        if (m_factor >= 1.10 and unburnt_char_thm <= 32.0)
+        else (
+            "WATCH (Rising char load)"
+            if (m_factor >= 0.85 and unburnt_char_thm <= 44.0)
+            else "ALERT (Deadman blinding risk! Boost O2 or trim PCI)"
+        )
+    )
+
+    return {
+        "ok": True,
+        "total_tuy": total_tuy,
+        "open_tuy": open_tuy,
+        "plugged_tuy": plugged_tuy,
+        "v_exit": v_exit,
+        "v_nominal": v_nominal,
+        "v_delta_pct": ((v_exit / max(v_nominal, 1e-6)) - 1.0) * 100.0,
+        "ke_avg": float(np.mean(ke_list)) if ke_list else 0.0,
+        "dr_avg": float(np.mean(dr_list)) if dr_list else 0.0,
+        "hearth_r": hearth_r,
+        "pci_per_tuy": pci_wet_hr / open_tuy,
+        "pci_overload_pct": pci_overload_pct,
+        "m_factor": m_factor,
+        "o2_c_ratio": o2_c_ratio,
+        "burnout_pct": burnout_pct,
+        "unburnt_char_thm": unburnt_char_thm,
+        "char_verdict": char_verdict,
+        "groups": group_rows,
+    }
+
+
+def compute_weighted_shift_averages(raw_text, mode="Heat Load (GJ/hr)"):
+    """
+    Parse pasted/typed shift logs and compute exact statistics:
+      - 'Heat Load (GJ/hr)': [optional Label/Hour,] Total, BoshBelly, Effective
+      - 'Cast Lab (Weighted)': [optional CastID,] Tonnes, TempC, Si%, S%, [B2, MgO%]
+    """
+    lines = [ln.strip() for ln in str(raw_text or "").splitlines() if ln.strip()]
+    if not lines:
+        raise ValueError("Enter at least 1 data row.")
+
+    def _extract_nums(line):
+        tokens = re.split(r"[\s,;\t|]+", line.strip())
+        nums = []
+        label = ""
+        for idx, tok in enumerate(tokens):
+            if not tok:
+                continue
+            val = safe_opt_float(tok)
+            if val is None:
+                if idx == 0:
+                    label = tok
+                continue
+            nums.append(val)
+        return label, nums
+
+    if mode == "Heat Load (GJ/hr)":
+        rows = []
+        for idx, ln in enumerate(lines, start=1):
+            lbl, nums = _extract_nums(ln)
+            if len(nums) < 3:
+                continue
+            rows.append((lbl or f"Hr{idx}", nums[0], nums[1], nums[2]))
+        if not rows:
+            raise ValueError("Need >= 3 numbers per row: Total, Bosh&Belly, Effective (GJ/hr).")
+
+        arr = np.array([[r[1], r[2], r[3]] for r in rows], dtype=float)
+        means = np.mean(arr, axis=0)
+        mins = np.min(arr, axis=0)
+        maxs = np.max(arr, axis=0)
+        stds = np.std(arr, axis=0)
+
+        flags = []
+        for lbl, tot, bb, eff in rows:
+            if (bb > means[1] + max(1.4 * stds[1], 0.08 * means[1])) or (
+                tot > means[0] + max(1.4 * stds[0], 0.08 * means[0])
+            ):
+                flags.append(f"{lbl} (Tot {tot:.1f}, B&B {bb:.1f})")
+
+        eff_pct = (means[2] / means[0] * 100.0) if means[0] > 1e-6 else 0.0
+        bb_pct = (means[1] / means[0] * 100.0) if means[0] > 1e-6 else 0.0
+        return {
+            "ok": True,
+            "mode": mode,
+            "count": len(rows),
+            "means": {"total": float(means[0]), "bosh_belly": float(means[1]), "effective": float(means[2])},
+            "mins": {"total": float(mins[0]), "bosh_belly": float(mins[1]), "effective": float(mins[2])},
+            "maxs": {"total": float(maxs[0]), "bosh_belly": float(maxs[1]), "effective": float(maxs[2])},
+            "stds": {"total": float(stds[0]), "bosh_belly": float(stds[1]), "effective": float(stds[2])},
+            "eff_pct": float(eff_pct),
+            "bb_pct": float(bb_pct),
+            "flags": flags,
+        }
+
+    rows = []
+    for idx, ln in enumerate(lines, start=1):
+        lbl, nums = _extract_nums(ln)
+        if len(nums) < 4:
+            continue
+        t_hm, temp_c, si_p, s_p = nums[0], nums[1], nums[2], nums[3]
+        b2_v = nums[4] if len(nums) >= 5 else float("nan")
+        mgo_v = nums[5] if len(nums) >= 6 else float("nan")
+        if t_hm <= 0.0:
+            continue
+        rows.append((lbl or f"C{idx}", t_hm, temp_c, si_p, s_p, b2_v, mgo_v))
+    if not rows:
+        raise ValueError("Need >= 4 numbers per cast: Tonnes, TempC, Si%, S% [, B2, MgO%].")
+
+    w = np.array([r[1] for r in rows], dtype=float)
+    w_sum = float(np.sum(w))
+    def _wavg(col_idx):
+        vals = np.array([r[col_idx] for r in rows], dtype=float)
+        ok = np.isfinite(vals)
+        if not np.any(ok):
+            return None
+        return float(np.sum(vals[ok] * w[ok]) / max(float(np.sum(w[ok])), 1e-9))
+
+    w_temp = _wavg(2)
+    w_si = _wavg(3)
+    w_s = _wavg(4)
+    w_b2 = _wavg(5)
+    w_mgo = _wavg(6)
+
+    flags = []
+    for lbl, t_hm, tc, si_p, s_p, b2_v, _ in rows:
+        issues = []
+        if tc < 1450.0:
+            issues.append(f"Cold {tc:.0f}C")
+        if s_p > 0.050:
+            issues.append(f"HiS {s_p:.3f}%")
+        if si_p > 1.00 or si_p < 0.30:
+            issues.append(f"Si {si_p:.2f}%")
+        if math.isfinite(b2_v) and (b2_v < 1.05 or b2_v > 1.24):
+            issues.append(f"B2 {b2_v:.2f}")
+        if issues:
+            flags.append(f"{lbl}: {', '.join(issues)}")
+
+    return {
+        "ok": True,
+        "mode": mode,
+        "count": len(rows),
+        "total_tonnes": w_sum,
+        "avg_cast_t": w_sum / len(rows),
+        "w_temp": w_temp,
+        "w_si": w_si,
+        "w_s": w_s,
+        "w_b2": w_b2,
+        "w_mgo": w_mgo,
+        "flags": flags,
+    }
