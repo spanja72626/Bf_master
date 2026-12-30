@@ -47,6 +47,74 @@ BUNKER_ORDERS = [
 
 BLT_CHART_COUNT = 10
 
+# 3-Tier Progressive Workspace Modes (Basic <= 60%, Pro <= +20% (76%), Expert = 100%)
+UI_MODES = ("basic", "pro", "expert")
+TIER_RANK = {"basic": 0, "pro": 1, "expert": 2}
+
+UI_MODE_META = {
+    "basic": {
+        "label": "BASIC",
+        "pct": "56%",
+        "tagline": "Daily Shift Burden & Core Blast Ops",
+        "accent": "#0F766E",
+        "tabs": ("burden", "rm3x", "ops52", "charts", "params"),
+        "kpis": ("hm_day", "b2", "fuel_rate", "raft"),
+        "tab5_subs": ("charts", "report"),
+        "units_subs": ("conv", "bflive"),
+        "charts": (12, 13),
+        "bf52_secs": (0, 3, 6),
+        "param_secs": (0, 1, 2),
+        "summary": (
+            "BASIC MODE (56% of features — Daily Control Room):\n"
+            "• 5 Core Tabs: Burden, RM 3x, Ops 52 (Core), Charts (2), Params (Core)\n"
+            "• 4 Core KPIs: HM t/d, Slag B2, Fuel Rate, RAFT\n"
+            "• Full 3-grade Burden, Slag, Flux 2x2 Auto-Advisor & 1-Page Burden PDF\n"
+            "• Core Ops (Blast/RAFT, EtaCO/H2, Tuyere Vel/SPWR), Slag & Fuel Charts, Shift .TXT"
+        ),
+    },
+    "pro": {
+        "label": "PRO",
+        "pct": "76%",
+        "tagline": "Basic + BLT Sim, Advisor, What-If & Units",
+        "accent": "#1565C0",
+        "tabs": ("burden", "rm3x", "ops52", "blt", "charts", "units", "params"),
+        "kpis": ("hm_day", "b2", "fuel_rate", "raft", "dci", "health"),
+        "tab5_subs": ("charts", "advisor", "whatif", "report"),
+        "units_subs": ("conv", "bflive"),
+        "charts": (0, 1, 3, 5, 6, 11, 12, 13, 14),
+        "bf52_secs": (0, 1, 3, 4, 6),
+        "param_secs": (0, 1, 2, 3),
+        "summary": (
+            "PRO MODE (76% of features — Basic + 20% Process Optimization):\n"
+            "• Unlocks BLT Charging Simulator (3-Cycle, 8-Layer Hopper & ASC Trim)\n"
+            "• Unlocks 0-100 Furnace Health Advisor, Live What-If Sliders & +LOG Trend\n"
+            "• Unlocks ABP 15-Slot Grid, Perm-K, Deadman DCI & Detailed PCI Card\n"
+            "• Unlocks 9 Charts, 18-Page Shift PDF, 1-Tap Share & Unit Converter + BF Live"
+        ),
+    },
+    "expert": {
+        "label": "EXPERT",
+        "pct": "100%",
+        "tagline": "Full 8-Tab Engineering, Solvers & Constants",
+        "accent": "#6D28D9",
+        "tabs": ("burden", "rm3x", "ops52", "blt", "charts", "solve", "units", "params"),
+        "kpis": ("hm_day", "b2", "fuel_rate", "raft", "dci", "health"),
+        "tab5_subs": ("charts", "advisor", "whatif", "report"),
+        "units_subs": ("conv", "prefix", "sicgs", "bflive"),
+        "charts": tuple(range(15)),
+        "bf52_secs": (0, 1, 2, 3, 4, 5, 6),
+        "param_secs": (0, 1, 2, 3, 4, 5, 6),
+        "summary": (
+            "EXPERT MODE (100% of features — Full Metallurgical Suite):\n"
+            "• Unlocks Tab 8 Solvers Lab (BLT Auto-Tuner, Target-Lock, Back-Calc, Recovery, Tuyeres)\n"
+            "• Unlocks All 15 Charts (Polar O/C, Flat Heaps, Hopper Mass, Mix %, Rist Diagram)\n"
+            "• Unlocks Full 52 Formulas (O2 Balance, Solution Loss, Hanging F) & Oxide Assays\n"
+            "• Unlocks BLT Presets/A-B Compare, SI q<->Q & SI<->CGS Lab, All 78 Params & JSON Backup"
+        ),
+    },
+}
+
+
 CHART_NAMES = [
     "1. BLT Trajectories",
     "2. Drop & SL Drift",
@@ -132,29 +200,41 @@ MATERIAL_SPECS = {
     },
 }
 
-# Shared Color Palette (High-contrast daylight/control-room friendly)
-C_NAVY    = "#162B49"
-C_SLATE   = "#2B5468"
-C_DARK    = "#1E293B"
-C_BG      = "#EDF2F7"
-C_CARD    = "#FFFFFF"
-C_ZEBRA   = "#F7FAFC"
-C_INPUT   = "#FFF9E0"
-C_INP_FG  = "#0B3D91"
-C_TEXT    = "#1A202C"
-C_MUTED   = "#52606D"
-C_GREEN   = "#1E7E34"
-C_BLUE    = "#1565C0"
-C_PURPLE  = "#6D28D9"
-C_AMBER   = "#B45309"
-C_RED     = "#C5221F"
-C_ACCENT  = "#DAE8F6"
-C_OK_BG   = "#E6F4EA"
-C_OK_FG   = "#137333"
-C_WARN_BG = "#FEF7E0"
-C_WARN_FG = "#B06000"
-C_ERR_BG  = "#FCE8E6"
-C_ERR_FG  = "#C5221F"
+# Shared Color Palette ("Steel & Daylight" High-Contrast Multi-Ribbon Theme)
+C_NAVY      = "#0F1E36"   # Top header ribbon & primary dark chrome
+C_SLATE     = "#1E3A5F"   # Input card headers & primary steel-blue accent
+C_RES_HDR   = "#0F5C66"   # Live result / output card headers (distinct deep teal)
+C_JUMP_BTN  = "#334155"   # Crisp slate jump/tool pills on white ribbons
+C_DARK      = "#0F172A"   # Bottom thumb navigation dock
+C_BG        = "#E8EEF5"   # Soft cool page canvas so white cards & ribbons pop
+C_CARD      = "#FFFFFF"   # Elevated card surface
+C_CARD_BD   = "#B6C4D4"   # Crisp card outer border
+C_ZEBRA     = "#F4F7FA"   # Subtle alternating row tint
+C_INPUT     = "#FEF9C3"   # Warm high-visibility editable yellow input tint
+C_INP_FG    = "#0F2B6B"   # Deep cobalt editable input text
+C_TEXT      = "#0F172A"   # High-contrast primary body text
+C_MUTED     = "#475569"   # Secondary label text
+C_GREEN     = "#15803D"   # Primary action / OK green
+C_BLUE      = "#1D4ED8"   # Active highlight / primary cobalt blue
+C_PURPLE    = "#6D28D9"   # Solver / process purple
+C_AMBER     = "#B45309"   # Caution / reload amber
+C_RED       = "#DC2626"   # Alert / destructive red
+C_ACCENT    = "#DBEAFE"   # Highlight readout strip inside cards
+C_KPI_BAR   = "#CBD5E1"   # Cool steel KPI ribbon track (distinct from header & sub-bar)
+C_RIBBON_BG = "#FFFFFF"   # Pure white sub-tab & quick-jump ribbon surface
+C_RIBBON_BD = "#94A3B8"   # Crisp 1dp ribbon separator border
+C_PILL_BG   = "#E2E8F0"   # Unselected pill button fill on white ribbons
+C_PILL_BD   = "#94A3B8"   # Crisp outline on unselected pill buttons
+C_DOCK_PILL = "#1E293B"   # Inactive bottom-dock tab pill
+C_DOCK_BD   = "#475569"   # Subtle outline on inactive bottom-dock pills
+C_DOCK_ACT  = "#2563EB"   # Vibrant active bottom-dock tab pill
+C_DOCK_ACT_BD = "#93C5FD" # Bright rim around active bottom-dock pill
+C_OK_BG     = "#DCFCE7"
+C_OK_FG     = "#14532D"
+C_WARN_BG   = "#FEF3C7"
+C_WARN_FG   = "#92400E"
+C_ERR_BG    = "#FEE2E2"
+C_ERR_FG    = "#991B1B"
 
 # ==============================================================================
 # UNIFIED SINGLE-SOURCE-OF-TRUTH FACTORY DEFAULTS (581 m3 BF)
@@ -163,6 +243,8 @@ DEFAULT_DATA = {
     "version": 4,
     "meta": {
         "plant_name": "BLAST FURNACE",
+        "ui_mode": "basic",
+        "simple_hints": True,
         "total_metallic_kg": 26000.0,
         "charge_rate_hr": 7.0,
         "pci_rate_kg_thm": 155.0,
@@ -246,7 +328,6 @@ DEFAULT_DATA = {
         "s_gas_loss_pct": 5.00,
         "minor_slag_pct": 0.00,
         "cas_adj": True,
-        "belly_dens_mode": "Density 1",
         "b2_min": 1.08,
         "b2_max": 1.20,
         "al2o3_max": 20.00,
@@ -340,25 +421,25 @@ DEFAULT_DATA = {
         ),
     },
     "materials": [
-        {"id": "sinter_1", "name": "Sinter-1 (SP-1)", "cat": "Sinter", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.05, "ash": 0.00, "fc": 0.00, "fe": 53.50, "cao": 11.10, "mgo": 2.21, "sio2": 5.40, "al2o3": 3.29, "mn": 0.15, "p": 0.18, "s": 0.01, "alk": 0.24, "d1": 1.85, "d2": 1.82, "in_burden": 1},
-        {"id": "sinter_2", "name": "Sinter-2 (SP-2)", "cat": "Sinter", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 0.10, "ash": 0.00, "fc": 0.00, "fe": 54.00, "cao": 10.80, "mgo": 2.10, "sio2": 5.20, "al2o3": 3.15, "mn": 0.14, "p": 0.17, "s": 0.01, "alk": 0.22, "d1": 1.85, "d2": 1.82, "in_burden": 1},
-        {"id": "sinter_3", "name": "Sinter-3 (Ext)",  "cat": "Sinter", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 0.15, "ash": 0.00, "fc": 0.00, "fe": 52.80, "cao": 11.40, "mgo": 2.30, "sio2": 5.60, "al2o3": 3.40, "mn": 0.15, "p": 0.18, "s": 0.01, "alk": 0.25, "d1": 1.85, "d2": 1.82, "in_burden": 1},
-        {"id": "ore_1", "name": "Iron Ore-1 (Main)", "cat": "Iron Ore", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 5.30, "ash": 0.00, "fc": 0.00, "fe": 63.06, "cao": 0.00, "mgo": 0.00, "sio2": 2.44, "al2o3": 2.88, "mn": 0.15, "p": 0.17, "s": 0.01, "alk": 0.17, "d1": 2.20, "d2": 2.20, "in_burden": 1},
-        {"id": "ore_2", "name": "Iron Ore-2 (Alt)",  "cat": "Iron Ore", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 4.50, "ash": 0.00, "fc": 0.00, "fe": 62.50, "cao": 0.00, "mgo": 0.00, "sio2": 2.80, "al2o3": 3.10, "mn": 0.12, "p": 0.15, "s": 0.01, "alk": 0.16, "d1": 2.20, "d2": 2.20, "in_burden": 1},
-        {"id": "ore_3", "name": "Iron Ore-3 (High)", "cat": "Iron Ore", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 4.00, "ash": 0.00, "fc": 0.00, "fe": 64.00, "cao": 0.00, "mgo": 0.00, "sio2": 2.10, "al2o3": 2.40, "mn": 0.10, "p": 0.12, "s": 0.01, "alk": 0.15, "d1": 2.25, "d2": 2.25, "in_burden": 1},
-        {"id": "pellet_1", "name": "Pellet-1 (Main)", "cat": "Pellet", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.84, "ash": 0.00, "fc": 0.00, "fe": 62.94, "cao": 1.18, "mgo": 0.22, "sio2": 4.39, "al2o3": 3.69, "mn": 0.12, "p": 0.07, "s": 0.01, "alk": 0.18, "d1": 2.00, "d2": 2.15, "in_burden": 1},
-        {"id": "pellet_2", "name": "Pellet-2 (Alt)",  "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 63.50, "cao": 0.80, "mgo": 0.20, "sio2": 4.00, "al2o3": 3.20, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.16, "d1": 2.00, "d2": 2.15, "in_burden": 1},
-        {"id": "pellet_3", "name": "Pellet-3 (Flux)", "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 62.00, "cao": 2.50, "mgo": 0.50, "sio2": 4.20, "al2o3": 3.10, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.17, "d1": 2.00, "d2": 2.15, "in_burden": 1},
-        {"id": "coke_1", "name": "Coke-1 (Main)",    "cat": "Met Coke", "group": "Met Coke", "sub_pct": 69.75, "wet_kg": 4150.0, "moist": 3.00, "ash": 14.00, "fc": 84.95, "fe": 1.29, "cao": 0.45, "mgo": 0.22, "sio2": 7.06, "al2o3": 3.84, "mn": 0.00, "p": 0.05, "s": 0.57, "alk": 0.23, "d1": 0.60, "d2": 0.55, "in_burden": 1},
-        {"id": "coke_2", "name": "Coke-2 (Alt)", "cat": "Met Coke", "group": "Met Coke", "sub_pct": 30.25, "wet_kg": 1800.0, "moist": 4.00, "ash": 12.50, "fc": 87.00, "fe": 1.40, "cao": 0.45, "mgo": 0.22, "sio2": 6.02, "al2o3": 3.32, "mn": 0.00, "p": 0.07, "s": 0.62, "alk": 0.24, "d1": 0.60, "d2": 0.55, "in_burden": 1},
-        {"id": "coke_3", "name": "Coke-3 (Extra)",  "cat": "Met Coke", "group": "Met Coke", "sub_pct": 0.00,  "wet_kg": 0.0,    "moist": 3.50, "ash": 13.00, "fc": 86.00, "fe": 1.35, "cao": 0.45, "mgo": 0.22, "sio2": 6.50, "al2o3": 3.50, "mn": 0.00, "p": 0.06, "s": 0.60, "alk": 0.23, "d1": 0.60, "d2": 0.55, "in_burden": 1},
-        {"id": "mn_ore", "name": "Manganese Ore", "cat": "Manganese", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 3.00, "ash": 0.00, "fc": 0.00, "fe": 0.00,  "cao": 0.00,  "mgo": 0.00, "sio2": 10.96, "al2o3": 0.70, "mn": 28.98, "p": 0.00, "s": 0.03, "alk": 0.14, "d1": 2.00, "d2": 2.00, "in_burden": 1},
-        {"id": "dri_1",  "name": "DRI",           "cat": "DRI",       "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 1.18, "ash": 0.00, "fc": 7.25, "fe": 49.83, "cao": 10.37, "mgo": 1.36, "sio2": 9.04,  "al2o3": 2.92, "mn": 0.00,  "p": 0.09, "s": 0.30, "alk": 0.81, "d1": 1.80, "d2": 1.80, "in_burden": 1},
-        {"id": "limestone", "name": "Limestone", "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 0.0,   "moist": 2.33, "ash": 0.00, "fc": 0.00, "fe": 0.00, "cao": 52.50, "mgo": 1.60,  "sio2": 1.30,  "al2o3": 0.70, "mn": 0.00, "p": 0.03, "s": 0.01, "alk": 0.30, "d1": 1.70, "d2": 1.50, "in_burden": 1},
-        {"id": "dolomite",  "name": "Dolomite",  "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 100.0, "moist": 2.00, "ash": 0.00, "fc": 0.00, "fe": 0.41, "cao": 31.57, "mgo": 20.17, "sio2": 0.90,  "al2o3": 0.56, "mn": 0.00, "p": 0.03, "s": 0.01, "alk": 0.34, "d1": 1.70, "d2": 1.60, "in_burden": 1},
-        {"id": "quartzite", "name": "Quartzite", "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 350.0, "moist": 4.00, "ash": 0.00, "fc": 0.00, "fe": 0.44, "cao": 0.00,  "mgo": 0.00,  "sio2": 95.00, "al2o3": 0.67, "mn": 0.00, "p": 0.00, "s": 0.01, "alk": 0.09, "d1": 1.77, "d2": 1.60, "in_burden": 1},
-        {"id": "nut_coke", "name": "Coke (Nut)", "cat": "Nut Coke", "group": "Nut Coke", "sub_pct": 100.0, "wet_kg": 250.0,  "moist": 6.30, "ash": 13.00, "fc": 84.00, "fe": 1.33, "cao": 0.45, "mgo": 0.25, "sio2": 6.38, "al2o3": 3.52, "mn": 0.00, "p": 0.06, "s": 0.60, "alk": 0.20, "d1": 0.60, "d2": 0.60, "in_burden": 1},
-        {"id": "pci_1",    "name": "PCI",        "cat": "PCI",      "group": "PCI",      "sub_pct": 100.0, "wet_kg": 2371.4, "moist": 1.00, "ash": 10.39, "fc": 68.17, "fe": 0.07, "cao": 0.10, "mgo": 0.10, "sio2": 6.03, "al2o3": 3.12, "mn": 0.00, "p": 0.07, "s": 0.60, "alk": 0.24, "d1": 0.60, "d2": 0.70, "in_burden": 0},
+        {"id": "sinter_1", "name": "Sinter-1 (SP-1)", "cat": "Sinter", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.05, "ash": 0.00, "fc": 0.00, "fe": 53.50, "cao": 11.10, "mgo": 2.21, "sio2": 5.40, "al2o3": 3.29, "mn": 0.15, "p": 0.18, "s": 0.01, "alk": 0.24, "d1": 1.85, "in_burden": 1},
+        {"id": "sinter_2", "name": "Sinter-2 (SP-2)", "cat": "Sinter", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 0.10, "ash": 0.00, "fc": 0.00, "fe": 54.00, "cao": 10.80, "mgo": 2.10, "sio2": 5.20, "al2o3": 3.15, "mn": 0.14, "p": 0.17, "s": 0.01, "alk": 0.22, "d1": 1.85, "in_burden": 1},
+        {"id": "sinter_3", "name": "Sinter-3 (Ext)",  "cat": "Sinter", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 0.15, "ash": 0.00, "fc": 0.00, "fe": 52.80, "cao": 11.40, "mgo": 2.30, "sio2": 5.60, "al2o3": 3.40, "mn": 0.15, "p": 0.18, "s": 0.01, "alk": 0.25, "d1": 1.85, "in_burden": 1},
+        {"id": "ore_1", "name": "Iron Ore-1 (Main)", "cat": "Iron Ore", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 5.30, "ash": 0.00, "fc": 0.00, "fe": 63.06, "cao": 0.00, "mgo": 0.00, "sio2": 2.44, "al2o3": 2.88, "mn": 0.15, "p": 0.17, "s": 0.01, "alk": 0.17, "d1": 2.20, "in_burden": 1},
+        {"id": "ore_2", "name": "Iron Ore-2 (Alt)",  "cat": "Iron Ore", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 4.50, "ash": 0.00, "fc": 0.00, "fe": 62.50, "cao": 0.00, "mgo": 0.00, "sio2": 2.80, "al2o3": 3.10, "mn": 0.12, "p": 0.15, "s": 0.01, "alk": 0.16, "d1": 2.20, "in_burden": 1},
+        {"id": "ore_3", "name": "Iron Ore-3 (High)", "cat": "Iron Ore", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 4.00, "ash": 0.00, "fc": 0.00, "fe": 64.00, "cao": 0.00, "mgo": 0.00, "sio2": 2.10, "al2o3": 2.40, "mn": 0.10, "p": 0.12, "s": 0.01, "alk": 0.15, "d1": 2.25, "in_burden": 1},
+        {"id": "pellet_1", "name": "Pellet-1 (Main)", "cat": "Pellet", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 0.84, "ash": 0.00, "fc": 0.00, "fe": 62.94, "cao": 1.18, "mgo": 0.22, "sio2": 4.39, "al2o3": 3.69, "mn": 0.12, "p": 0.07, "s": 0.01, "alk": 0.18, "d1": 2.00, "in_burden": 1},
+        {"id": "pellet_2", "name": "Pellet-2 (Alt)",  "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 63.50, "cao": 0.80, "mgo": 0.20, "sio2": 4.00, "al2o3": 3.20, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.16, "d1": 2.00, "in_burden": 1},
+        {"id": "pellet_3", "name": "Pellet-3 (Flux)", "cat": "Pellet", "group": "Metallic", "sub_pct": 0.0,   "wet_kg": 0.0, "moist": 1.00, "ash": 0.00, "fc": 0.00, "fe": 62.00, "cao": 2.50, "mgo": 0.50, "sio2": 4.20, "al2o3": 3.10, "mn": 0.10, "p": 0.06, "s": 0.01, "alk": 0.17, "d1": 2.00, "in_burden": 1},
+        {"id": "coke_1", "name": "Coke-1 (Main)",    "cat": "Met Coke", "group": "Met Coke", "sub_pct": 69.75, "wet_kg": 4150.0, "moist": 3.00, "ash": 14.00, "fc": 84.95, "fe": 1.29, "cao": 0.45, "mgo": 0.22, "sio2": 7.06, "al2o3": 3.84, "mn": 0.00, "p": 0.05, "s": 0.57, "alk": 0.23, "d1": 0.60, "in_burden": 1},
+        {"id": "coke_2", "name": "Coke-2 (Alt)", "cat": "Met Coke", "group": "Met Coke", "sub_pct": 30.25, "wet_kg": 1800.0, "moist": 4.00, "ash": 12.50, "fc": 87.00, "fe": 1.40, "cao": 0.45, "mgo": 0.22, "sio2": 6.02, "al2o3": 3.32, "mn": 0.00, "p": 0.07, "s": 0.62, "alk": 0.24, "d1": 0.60, "in_burden": 1},
+        {"id": "coke_3", "name": "Coke-3 (Extra)",  "cat": "Met Coke", "group": "Met Coke", "sub_pct": 0.00,  "wet_kg": 0.0,    "moist": 3.50, "ash": 13.00, "fc": 86.00, "fe": 1.35, "cao": 0.45, "mgo": 0.22, "sio2": 6.50, "al2o3": 3.50, "mn": 0.00, "p": 0.06, "s": 0.60, "alk": 0.23, "d1": 0.60, "in_burden": 1},
+        {"id": "mn_ore", "name": "Manganese Ore", "cat": "Manganese", "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 3.00, "ash": 0.00, "fc": 0.00, "fe": 0.00,  "cao": 0.00,  "mgo": 0.00, "sio2": 10.96, "al2o3": 0.70, "mn": 28.98, "p": 0.00, "s": 0.03, "alk": 0.14, "d1": 2.00, "in_burden": 1},
+        {"id": "dri_1",  "name": "DRI",           "cat": "DRI",       "group": "Metallic", "sub_pct": 100.0, "wet_kg": 0.0, "moist": 1.18, "ash": 0.00, "fc": 7.25, "fe": 49.83, "cao": 10.37, "mgo": 1.36, "sio2": 9.04,  "al2o3": 2.92, "mn": 0.00,  "p": 0.09, "s": 0.30, "alk": 0.81, "d1": 1.80, "in_burden": 1},
+        {"id": "limestone", "name": "Limestone", "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 0.0,   "moist": 2.33, "ash": 0.00, "fc": 0.00, "fe": 0.00, "cao": 52.50, "mgo": 1.60,  "sio2": 1.30,  "al2o3": 0.70, "mn": 0.00, "p": 0.03, "s": 0.01, "alk": 0.30, "d1": 1.70, "in_burden": 1},
+        {"id": "dolomite",  "name": "Dolomite",  "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 100.0, "moist": 2.00, "ash": 0.00, "fc": 0.00, "fe": 0.41, "cao": 31.57, "mgo": 20.17, "sio2": 0.90,  "al2o3": 0.56, "mn": 0.00, "p": 0.03, "s": 0.01, "alk": 0.34, "d1": 1.70, "in_burden": 1},
+        {"id": "quartzite", "name": "Quartzite", "cat": "Flux", "group": "Flux", "sub_pct": 100.0, "wet_kg": 350.0, "moist": 4.00, "ash": 0.00, "fc": 0.00, "fe": 0.44, "cao": 0.00,  "mgo": 0.00,  "sio2": 95.00, "al2o3": 0.67, "mn": 0.00, "p": 0.00, "s": 0.01, "alk": 0.09, "d1": 1.77, "in_burden": 1},
+        {"id": "nut_coke", "name": "Coke (Nut)", "cat": "Nut Coke", "group": "Nut Coke", "sub_pct": 100.0, "wet_kg": 250.0,  "moist": 6.30, "ash": 13.00, "fc": 84.00, "fe": 1.33, "cao": 0.45, "mgo": 0.25, "sio2": 6.38, "al2o3": 3.52, "mn": 0.00, "p": 0.06, "s": 0.60, "alk": 0.20, "d1": 0.60, "in_burden": 1},
+        {"id": "pci_1",    "name": "PCI",        "cat": "PCI",      "group": "PCI",      "sub_pct": 100.0, "wet_kg": 2371.4, "moist": 1.00, "ash": 10.39, "fc": 68.17, "fe": 0.07, "cao": 0.10, "mgo": 0.10, "sio2": 6.03, "al2o3": 3.12, "mn": 0.00, "p": 0.07, "s": 0.60, "alk": 0.24, "d1": 0.60, "in_burden": 0},
     ],
 }
 
@@ -541,6 +622,9 @@ def merge_with_defaults(saved):
                 for mk, mv in by_id[item["id"]].items():
                     if mk in item:
                         item[mk] = mv
+    if data["meta"].get("ui_mode") not in UI_MODES:
+        data["meta"]["ui_mode"] = "basic"
+    data["meta"]["simple_hints"] = bool(data["meta"].get("simple_hints", True))
     if data["blt"].get("bunker_order") not in BUNKER_ORDERS:
         data["blt"]["bunker_order"] = "Custom Layers"
     return data
@@ -970,13 +1054,9 @@ def compute_burden(cfg):
 
         in_b = 1 if safe_float(item.get("in_burden", 1)) >= 0.5 else 0
         d1 = safe_float(item.get("d1", 0.0))
-        d2 = safe_float(item.get("d2", 0.0))
         vol = (wet / (d1 * 1000.0)) if (in_b == 1 and d1 > 0.0) else 0.0
         thr_mm = (vol / a_thr * 1000.0) if a_thr > 0.0 else 0.0
-
-        dens_b = d1 if p.get("belly_dens_mode", "Density 1") == "Density 1" else d2
-        vol_b = (wet / (dens_b * 1000.0)) if (in_b == 1 and dens_b > 0.0) else 0.0
-        bel_mm = (vol_b / a_bel * 1000.0) if a_bel > 0.0 else 0.0
+        bel_mm = (vol / a_bel * 1000.0) if a_bel > 0.0 else 0.0
 
         for k, v in (
             ("wet", wet), ("dry", dry), ("moist", moist_kg), ("c", c_kg), ("fe", fe_kg),
@@ -5718,7 +5798,7 @@ def _export_burden_pdf_reportlab(cfg, r, bf52_res, filepath):
         ("Avg Coke Moist | Flux", f"{r['avg_coke_moist']:.2f}% | {r['flux_rate']:.1f} kg/t"),
         ("Alkali / S / Moist", f"{r['alk_load']:.2f} / {r['s_load']:.2f} / {r['moist_load']:.1f} kg/t"),
         ("Vol (Met/Coke/Tot)", f"{r['met_vol']:.2f} / {r['coke_vol']:.2f} / {t['vol']:.2f} m3"),
-        ("Throat / Belly Layer", f"{r['thr_tot_mm']:.0f} / {r['bel_tot_mm']:.1f} mm ({cfg['params']['belly_dens_mode']})"),
+        ("Throat / Belly Layer", f"{r['thr_tot_mm']:.0f} / {r['bel_tot_mm']:.1f} mm"),
         ("Tuyeres | Daily HM", f"{r['burden_tuy']:.2f} ch ({r['res_hr']:.1f}h) | {r['hm_day']:,.0f} t/d"),
     ]
     t_sum = Table([[a[0], a[1], "", b[0], b[1]] for a, b in zip(lr, rr)], colWidths=[38 * mm, 56 * mm, 6 * mm, 40 * mm, 54 * mm])
@@ -8410,4 +8490,264 @@ def compute_weighted_shift_averages(raw_text, mode="Heat Load (GJ/hr)"):
         "w_b2": w_b2,
         "w_mgo": w_mgo,
         "flags": flags,
+    }
+
+
+# ==============================================================================
+# PART 11: PLAIN-ENGLISH HELP SYSTEM & LIVE SMART COACH (KID-FRIENDLY UX)
+# ==============================================================================
+KPI_PLAIN_HELP = {
+    "hm_day": {
+        "title": "Hot Metal per Day (HM t/d)",
+        "what": "How many tons of melted liquid iron the furnace makes in 24 hours.",
+        "good": "Higher output means more iron made per day (depends on your furnace size and charge rate).",
+        "fix": "To change it, adjust 'Metallic (kg)' or 'Rate (ch/hr)' in Step 1 on the Burden tab.",
+        "jump_tab": "burden",
+    },
+    "b2": {
+        "title": "Slag Balance (Basicity B2)",
+        "what": "Shows how runny or thick the melted waste rock (slag) is — like warm honey vs. thick mud. It equals CaO divided by SiO2.",
+        "good": "Keep it in the GREEN window (usually 1.08 to 1.20) so slag flows smoothly and cleans out sulphur.",
+        "fix": "If B2 is Red, scroll to 'Auto Flux Helper' on the Burden tab and tap 'AUTO-FIX FLUX'!",
+        "jump_tab": "burden",
+    },
+    "fuel_rate": {
+        "title": "Total Fuel Rate (kg/tHM)",
+        "what": "Total kilograms of fuel (Coke + Nut Coke + Coal/PCI) burned to make 1 ton of liquid iron.",
+        "good": "Lower fuel rate saves money — as long as the furnace stays hot enough!",
+        "fix": "Adjust Met Coke weights, Nut Coke, or PCI rate on the Burden tab.",
+        "jump_tab": "burden",
+    },
+    "raft": {
+        "title": "Flame Heat (RAFT deg C)",
+        "what": "The super-hot flame temperature right in front of the air nozzles (tuyeres) at the bottom of the furnace.",
+        "good": "Keep it inside the GREEN band (usually 1950 to 2250 C). Too cold chills the furnace; too hot causes sticking.",
+        "fix": "Open the Blast tab: add O2 or Hot Blast Temp to raise RAFT, or add Steam/PCI to cool it down.",
+        "jump_tab": "ops52",
+    },
+    "dci": {
+        "title": "Hearth Cleanliness (Deadman DCI)",
+        "what": "Checks if the coke bed at the very bottom of the furnace is hot and draining liquid iron cleanly.",
+        "good": "Aim for 30 C or higher (Green). Below 10 C means the bottom is getting cold or sluggish.",
+        "fix": "Check Hot Metal Temp, Slag B2, and Blast heat on the Burden and Blast tabs.",
+        "jump_tab": "ops52",
+    },
+    "health": {
+        "title": "Furnace Health Score (0 to 100)",
+        "what": "An overall report card combining 14 safety and quality checks across Burden, Slag, Blast, and BLT.",
+        "good": "85+ is Optimal (Green), 70-84 is Stable, under 55 needs quick attention.",
+        "fix": "Open Charts -> Advisor to see the exact 14-point checklist and what to fix first.",
+        "jump_tab": "charts",
+    },
+}
+
+TAB_SIMPLE_GUIDES = {
+    "burden": "START HERE: Fill the yellow boxes from Step 1 to Step 4. All results update live — watch for Green!",
+    "rm3x":   "RECIPE BOOK: Pick a material group below to edit its moisture, iron %, ash, or oxides.",
+    "ops52":  "AIR & GAS: Enter hot air (blast) and top gas readings below to check flame heat (RAFT) and efficiency.",
+    "blt":    "TOP CHARGING: Set chute angles & hopper layers, then tap RUN BLT to see where coke and ore land.",
+    "charts": "VISUALS & REPORTS: Swipe or tap a chart button below to inspect graphs, health score, or text report.",
+    "solve":  "SMART SOLVERS: Pick a solver tab above to auto-tune BLT rings, lock RAFT+BGV, or diagnose errors.",
+    "units":  "UNIT LAB: Convert any engineering unit, type '2.6 bar to psi', or convert Nm3 <-> Actual m3.",
+    "params": "SETTINGS & EXPORTS: Edit furnace size, QC green limits, and export PDF / TXT / Backup files.",
+}
+
+CARD_SIMPLE_HELP = {
+    "t1_setup": (
+        "Step 1: Charge Setup",
+        "Enter how much total iron-bearing mix (Metallic kg) drops in one batch, how many batches drop per hour (Rate), "
+        "how much coal powder (PCI) is blown in, and your Hot Metal targets (Si, S, C, Temp).\n\n"
+        "Tip: Only yellow boxes are editable — white boxes calculate automatically!",
+    ),
+    "t1_mix": (
+        "Step 2: Metal Mix %",
+        "Choose the percentage of Sinter, Iron Ore, Pellet, Manganese, and DRI in your metallic charge.\n\n"
+        "Rule: All 5 percentages MUST add up to 100.0% (Green badge). If it turns Red, just tap 'FIX MIX -> 100%'.",
+    ),
+    "t1_blends": (
+        "Step 3: 3-Grade Sub-Blends",
+        "If your plant uses more than one stockpile of Sinter, Ore, or Pellet, split each category across up to 3 grades.\n\n"
+        "If you only use 1 grade, just leave Grade-1 at 100% and the others at 0%. Tap 'FIX ALL -> 100%' anytime.",
+    ),
+    "t1_coke": (
+        "Step 4: Coke & Flux Weights",
+        "Enter how many kg of Met Coke, Nut Coke, and Fluxes (Limestone, Dolomite, Quartzite) go into one charge.\n\n"
+        "Fluxes balance your melted slag. Not sure how much flux to add? Use the 'Auto Flux Helper' card below!",
+    ),
+    "t1_flux": (
+        "Auto Flux Helper (Magic Balance)",
+        "Type your desired Slag B2 (usually 1.15) and MgO% (usually 8.0%). The app solves the exact kg of Limestone, "
+        "Dolomite, and Quartzite needed.\n\n"
+        "Just tap 'AUTO-FIX FLUX' and it fills the right numbers for you automatically!",
+    ),
+    "t2_rm": (
+        "Raw Material Chemistry",
+        "Pick Sinter, Iron Ore, Pellet, Met Coke, or Other RM at the top to edit each material's lab test numbers "
+        "(Moisture%, Fe%, CaO%, SiO2%, Al2O3%, Ash%, Fixed Carbon%).\n\n"
+        "Every change updates the Burden & Blast screens instantly.",
+    ),
+    "t3_blast": (
+        "Blast Air & Top Gas",
+        "Enter the hot air blown into the bottom of the furnace (Cold Blast, Steam, HBT, O2, Pressure) and the "
+        "exhaust gas measured at the top (CO, CO2, H2).\n\n"
+        "The app calculates Flame Temp (RAFT), Bosh Gas, Gas Efficiency (Eta CO), and Tuyere Velocity live.",
+    ),
+    "t4_blt": (
+        "BLT Charging Simulator",
+        "Simulates how the rotating chute at the top spreads Coke and Iron Ore across the furnace.\n\n"
+        "1. Check chute angles (angle:rotations like 38:2).\n"
+        "2. Tap the green 'RUN BLT' button.\n"
+        "3. Tap 'CHARTS' to see the burden heap and gas flow!",
+    ),
+    "t6_params": (
+        "Settings & Exports",
+        "Change your plant name, furnace dimensions (Working Vol, Throat Dia, Tuyeres), or Green QC windows here.\n\n"
+        "Important: Tap 'SAVE DEF' in the top menu to permanently remember your changes for next time!",
+    ),
+}
+
+QUICK_START_TOUR_TEXT = (
+    "WELCOME TO BLAST FURNACE MASTER!\n"
+    "Everything is built to be fast and simple — follow these 4 easy steps:\n\n"
+    "STEP 1 — ENTER YOUR CHARGE (Burden tab)\n"
+    "  • Yellow boxes = Type your numbers.\n"
+    "  • White boxes = Calculated automatically.\n"
+    "  • Make sure Mix % badges are GREEN (100%).\n\n"
+    "STEP 2 — CHECK THE LIVE TRAFFIC LIGHTS (Top Strip)\n"
+    "  • GREEN = Healthy and inside target.\n"
+    "  • YELLOW = Getting close to limit.\n"
+    "  • RED = Needs fixing! Tap ANY top box to see what it means & how to fix it.\n\n"
+    "STEP 3 — USE 1-TAP MAGIC FIXES\n"
+    "  • Watch the 'Furnace Coach' card at the top of Burden.\n"
+    "  • It tells you in plain English what to do next and gives a 1-tap fix button.\n\n"
+    "STEP 4 — SAVE & EXPORT (Top Menu)\n"
+    "  • Tap the top-left Menu button anytime to:\n"
+    "    - Switch BASIC (simple) / PRO / EXPERT (all tools)\n"
+    "    - Turn Simple Hints ON or OFF\n"
+    "    - Tap SAVE DEF to remember your numbers, or export a PDF!"
+)
+
+
+def build_smart_coach(cfg, burden_res, bf52_res, health, blt_data=None, ui_mode="basic"):
+    """
+    Analyze live furnace state and return a plain-English, 12-year-old-friendly
+    next-step coach banner with a 1-tap action button and 4-step progress strip.
+    """
+    p = cfg["params"]
+    v = bf52_res.get("vals", {}) if isinstance(bf52_res, dict) else {}
+
+    mix_ok = abs(burden_res["mix_sum"] - 100.0) <= 0.1
+    sub_bad = [
+        c for c, s in burden_res["sub_sums"].items()
+        if (c != "Met Coke" or cfg["meta"].get("coke_mode") == "By %") and abs(s - 100.0) > 0.1
+    ]
+    sub_ok = len(sub_bad) == 0
+
+    b2 = burden_res["b2"]
+    b2_min, b2_max = p["b2_min"], p["b2_max"]
+    b2_ok = b2_min <= b2 <= b2_max
+
+    mgo = burden_res["mgo_pct"]
+    mgo_ok = p["mgo_min"] <= mgo <= p["mgo_max"]
+    slag_ok = b2_ok and mgo_ok
+
+    raft = v.get("r01")
+    raft_ok = True
+    if raft is not None and math.isfinite(raft):
+        raft_ok = p["raft_min_c"] <= raft <= p["raft_max_c"]
+
+    steps = [
+        (mix_ok,  "1.Mix"),
+        (sub_ok,  "2.Grades"),
+        (slag_ok, "3.Slag"),
+        (raft_ok, "4.Blast"),
+    ]
+
+    if not mix_ok:
+        return {
+            "status": "err",
+            "badge": "STEP 1 FIX",
+            "headline": f"Metal Mix adds up to {burden_res['mix_sum']:.1f}% (needs 100%)",
+            "detail": "Tap the button below and I will automatically balance Sinter, Ore & Pellet to 100%.",
+            "action_label": "FIX MIX TO 100% NOW",
+            "action_id": "norm_mix",
+            "steps": steps,
+        }
+
+    if not sub_ok:
+        return {
+            "status": "err",
+            "badge": "STEP 2 FIX",
+            "headline": f"Grade split off 100% ({', '.join(sub_bad)})",
+            "detail": "One of your 3-grade splits doesn't total 100%. Tap below to fix them automatically.",
+            "action_label": "FIX GRADE SPLITS -> 100%",
+            "action_id": "norm_sub",
+            "steps": steps,
+        }
+
+    if not b2_ok or not mgo_ok:
+        why = (
+            f"Slag B2 is {b2:.3f} (good: {b2_min:.2f}-{b2_max:.2f})"
+            if not b2_ok
+            else f"Slag MgO is {mgo:.2f}% (good: {p['mgo_min']:.1f}-{p['mgo_max']:.1f}%)"
+        )
+        return {
+            "status": "warn",
+            "badge": "AUTO-FIX READY",
+            "headline": f"Slag needs balance: {why}",
+            "detail": "Tap below to automatically apply the best Limestone, Dolomite & Quartzite weights.",
+            "action_label": "AUTO-FIX FLUX NOW",
+            "action_id": "fix_flux",
+            "steps": steps,
+        }
+
+    if not raft_ok and raft is not None:
+        too_low = raft < p["raft_min_c"]
+        tip = (
+            "Too cool! Raise O2 Flow or Hot Blast Temp (or lower Steam)."
+            if too_low
+            else "Too hot! Add a little Steam or PCI (or lower O2 Flow)."
+        )
+        return {
+            "status": "warn",
+            "badge": "CHECK BLAST",
+            "headline": f"Flame Temp (RAFT) is {raft:,.0f} C (good: {p['raft_min_c']:.0f}-{p['raft_max_c']:.0f} C)",
+            "detail": tip,
+            "action_label": "OPEN BLAST TAB",
+            "action_id": "goto_blast",
+            "steps": steps,
+        }
+
+    if ui_mode in ("pro", "expert") and blt_data is not None and blt_data["drift_info"].get("wall_hit"):
+        return {
+            "status": "err",
+            "badge": "BLT WALL HIT",
+            "headline": "Top charging hits furnace wall during stockline drift!",
+            "detail": "Open BLT Sim and tap 'Apply ASC Trim' to pull the outer ring safely off the wall.",
+            "action_label": "OPEN BLT SIMULATOR",
+            "action_id": "goto_blt",
+            "steps": steps,
+        }
+
+    score = health.get("score", 100) if isinstance(health, dict) else 100
+    if score < 72 and ui_mode in ("pro", "expert"):
+        top_act = (health.get("top_actions") or ["Review Advisor checklist"])[0]
+        return {
+            "status": "warn",
+            "badge": f"SCORE {score}/100",
+            "headline": "Burden is balanced, but check 1 furnace warning",
+            "detail": top_act[:115],
+            "action_label": "OPEN HEALTH ADVISOR",
+            "action_id": "goto_advisor",
+            "steps": steps,
+        }
+
+    return {
+        "status": "ok",
+        "badge": "ALL GOOD!",
+        "headline": f"Furnace looks great! ({burden_res['hm_day']:,.0f} t/day | B2 {b2:.3f})",
+        "detail": "All main checks are GREEN. You can save your defaults or export a clean 1-page PDF report.",
+        "action_label": "EXPORT 1-PAGE BURDEN PDF",
+        "action_id": "export_pdf",
+        "steps": steps,
     }
