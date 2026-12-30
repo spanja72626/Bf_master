@@ -15,7 +15,7 @@ from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.core.image import Image as CoreImage
 from kivy.core.window import Window
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.resources import resource_find
 from kivy.uix.boxlayout import BoxLayout
@@ -195,27 +195,42 @@ class ReactiveVar:
 # STYLED PURE-KIVY WIDGETS (PORTRAIT MOBILE / CONTROL-ROOM THEME)
 # ==============================================================================
 class BgBox(BoxLayout):
-    """BoxLayout with solid background fill and optional 1px border."""
+    """BoxLayout with solid/rounded Material 3 background fill and optional 1px border."""
 
-    def __init__(self, bg_hex=eng.C_CARD, border_hex=None, **kwargs):
+    def __init__(self, bg_hex=eng.C_CARD, border_hex=None, radius_dp=0, **kwargs):
         super().__init__(**kwargs)
         self._bg_hex = bg_hex
         self._border_hex = border_hex
+        self._radius_dp = float(radius_dp)
         with self.canvas.before:
             self._bg_col = Color(*rgba(bg_hex))
-            self._bg_rect = Rectangle(pos=self.pos, size=self.size)
+            if self._radius_dp > 0:
+                self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(self._radius_dp)])
+            else:
+                self._bg_rect = Rectangle(pos=self.pos, size=self.size)
             self._bd_col = None
             self._bd_line = None
             if border_hex:
                 self._bd_col = Color(*rgba(border_hex))
-                self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
+                if self._radius_dp > 0:
+                    self._bd_line = Line(
+                        rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)),
+                        width=1.0,
+                    )
+                else:
+                    self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
     def _sync_bg(self, *_a):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
         if self._bd_line is not None:
-            self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
+            if self._radius_dp > 0:
+                self._bd_line.rounded_rectangle = (
+                    self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)
+                )
+            else:
+                self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
 
     def set_bg(self, hex_color):
         self._bg_hex = hex_color
@@ -223,32 +238,47 @@ class BgBox(BoxLayout):
 
 
 class BgGrid(GridLayout):
-    """GridLayout with solid background fill and optional 1px border."""
+    """GridLayout with solid/rounded background fill and optional 1px border."""
 
-    def __init__(self, bg_hex=eng.C_CARD, border_hex=None, **kwargs):
+    def __init__(self, bg_hex=eng.C_CARD, border_hex=None, radius_dp=0, **kwargs):
         super().__init__(**kwargs)
+        self._radius_dp = float(radius_dp)
         with self.canvas.before:
             self._bg_col = Color(*rgba(bg_hex))
-            self._bg_rect = Rectangle(pos=self.pos, size=self.size)
+            if self._radius_dp > 0:
+                self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(self._radius_dp)])
+            else:
+                self._bg_rect = Rectangle(pos=self.pos, size=self.size)
             self._bd_col = None
             self._bd_line = None
             if border_hex:
                 self._bd_col = Color(*rgba(border_hex))
-                self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
+                if self._radius_dp > 0:
+                    self._bd_line = Line(
+                        rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)),
+                        width=1.0,
+                    )
+                else:
+                    self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
         self.bind(pos=self._sync_bg, size=self._sync_bg)
 
     def _sync_bg(self, *_a):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
         if self._bd_line is not None:
-            self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
+            if self._radius_dp > 0:
+                self._bd_line.rounded_rectangle = (
+                    self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)
+                )
+            else:
+                self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
 
     def set_bg(self, hex_color):
         self._bg_col.rgba = rgba(hex_color)
 
 
 class WrapLabel(Label):
-    """Auto-wrapping label with optional solid background, safe inside ScrollView."""
+    """Auto-wrapping label with optional rounded background, safe inside ScrollView."""
 
     def __init__(
         self,
@@ -264,6 +294,7 @@ class WrapLabel(Label):
         pad_y=4,
         min_h=24,
         monospace=False,
+        radius_dp=5,
         **kwargs,
     ):
         super().__init__(
@@ -283,16 +314,26 @@ class WrapLabel(Label):
                 self.font_name = mono_font
         self._min_h = dp(min_h)
         self._pad_y = dp(pad_y)
+        self._radius_dp = float(radius_dp)
         self._bg_col = None
         self._bg_rect = None
         self._bd_line = None
         if bg_hex is not None or border_hex is not None:
             with self.canvas.before:
                 self._bg_col = Color(*rgba(bg_hex or eng.C_CARD))
-                self._bg_rect = Rectangle(pos=self.pos, size=self.size)
+                if self._radius_dp > 0:
+                    self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(self._radius_dp)])
+                else:
+                    self._bg_rect = Rectangle(pos=self.pos, size=self.size)
                 if border_hex:
                     Color(*rgba(border_hex))
-                    self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
+                    if self._radius_dp > 0:
+                        self._bd_line = Line(
+                            rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)),
+                            width=1.0,
+                        )
+                    else:
+                        self._bd_line = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
             self.bind(pos=self._sync_canvas, size=self._sync_canvas)
 
         self.bind(width=self._on_w, texture_size=self._on_tex)
@@ -303,7 +344,12 @@ class WrapLabel(Label):
             self._bg_rect.pos = self.pos
             self._bg_rect.size = self.size
         if self._bd_line is not None:
-            self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
+            if self._radius_dp > 0:
+                self._bd_line.rounded_rectangle = (
+                    self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)
+                )
+            else:
+                self._bd_line.rectangle = (self.x, self.y, self.width, self.height)
 
     def _on_w(self, _inst, w):
         self.text_size = (max(w, dp(20)), None)
@@ -319,7 +365,7 @@ class WrapLabel(Label):
 
 
 class FlatButton(Button):
-    """Crisp flat Android-friendly button with auto-wrapping text."""
+    """Modern Material 3 rounded Android button with optional crisp border & tactile press."""
 
     def __init__(
         self,
@@ -328,7 +374,9 @@ class FlatButton(Button):
         fg_hex="#FFFFFF",
         font_sp=11,
         bold=True,
-        height_dp=34,
+        height_dp=36,
+        radius_dp=8,
+        border_hex=None,
         on_press_cb=None,
         **kwargs,
     ):
@@ -336,7 +384,7 @@ class FlatButton(Button):
             text=text,
             background_normal="",
             background_down="",
-            background_color=rgba(bg_hex),
+            background_color=(0, 0, 0, 0),
             color=rgba(fg_hex),
             font_size=sp(font_sp),
             bold=bold,
@@ -344,30 +392,325 @@ class FlatButton(Button):
             valign="middle",
             **kwargs,
         )
+        self._bg_rgba = rgba(bg_hex)
+        self._radius_dp = float(radius_dp)
         if "size_hint_y" not in kwargs:
             self.size_hint_y = None
             self.height = dp(height_dp)
-        self.bind(size=lambda inst, sz: setattr(inst, "text_size", (max(sz[0] - dp(6), dp(20)), sz[1])))
+        with self.canvas.before:
+            self._bg_col = Color(*self._bg_rgba)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(self._radius_dp)])
+            self._bd_col = Color(*(rgba(border_hex) if border_hex else (0, 0, 0, 0)))
+            self._bd_line = Line(
+                rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(self._radius_dp)),
+                width=1.05,
+            )
+        self.bind(pos=self._sync_btn, size=self._sync_btn, state=self._sync_state)
         if on_press_cb is not None:
             self.bind(on_release=lambda _inst: on_press_cb())
 
-    def set_style(self, bg_hex=None, fg_hex=None, text=None):
+    def _sync_btn(self, *_a):
+        self._bg_rect.pos = self.pos
+        self._bg_rect.size = self.size
+        self._bd_line.rounded_rectangle = (
+            self.x + 0.5, self.y + 0.5, max(1.0, self.width - 1.0), max(1.0, self.height - 1.0), dp(self._radius_dp)
+        )
+        self.text_size = (max(self.width - dp(6), dp(20)), self.height)
+
+    def _sync_state(self, *_a):
+        r, g, b, a = self._bg_rgba
+        if self.state == "down":
+            self._bg_col.rgba = (r * 0.80, g * 0.80, b * 0.80, a)
+        else:
+            self._bg_col.rgba = (r, g, b, a)
+
+    def set_style(self, bg_hex=None, fg_hex=None, text=None, border_hex=None):
         if bg_hex is not None:
-            self.background_color = rgba(bg_hex)
+            self._bg_rgba = rgba(bg_hex)
+            self._sync_state()
         if fg_hex is not None:
             self.color = rgba(fg_hex)
         if text is not None:
             self.text = text
+        if border_hex is not None:
+            self._bd_col.rgba = rgba(border_hex) if border_hex else (0, 0, 0, 0)
+
+
+class HelpCircleButton(Button):
+    """Compact circular '?' button for instant plain-English inline help."""
+
+    def __init__(self, on_press_cb=None, size_dp=24, bg_hex="#FFFFFF", fg_hex=eng.C_NAVY, **kwargs):
+        super().__init__(
+            text="?",
+            background_normal="",
+            background_down="",
+            background_color=(0, 0, 0, 0),
+            color=rgba(fg_hex),
+            font_size=sp(11.5),
+            bold=True,
+            size_hint=(None, None),
+            size=(dp(size_dp), dp(size_dp)),
+            **kwargs,
+        )
+        self._bg_rgba = rgba(bg_hex, 0.90)
+        with self.canvas.before:
+            self._bg_col = Color(*self._bg_rgba)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(size_dp * 0.5)])
+        self.bind(pos=self._sync, size=self._sync, state=self._sync_state)
+        if on_press_cb is not None:
+            self.bind(on_release=lambda _inst: on_press_cb())
+
+    def _sync(self, *_a):
+        self._bg_rect.pos = self.pos
+        self._bg_rect.size = self.size
+        self._bg_rect.radius = [self.height * 0.5]
+
+    def _sync_state(self, *_a):
+        r, g, b, a = self._bg_rgba
+        self._bg_col.rgba = (r * 0.80, g * 0.80, b * 0.80, a) if self.state == "down" else (r, g, b, a)
+
+
+class KpiTileButton(Button):
+    """Tappable rounded KPI tile with traffic-light accent bar & tap-to-explain popup."""
+
+    def __init__(self, title, on_press_cb=None, **kwargs):
+        super().__init__(
+            text="",
+            background_normal="",
+            background_down="",
+            background_color=(0, 0, 0, 0),
+            **kwargs,
+        )
+        self._bg_hex = eng.C_CARD
+        self._accent_hex = "#94A3B8"
+        with self.canvas.before:
+            self._bg_col = Color(*rgba(self._bg_hex))
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8)])
+            self._bar_col = Color(*rgba(self._accent_hex))
+            self._bar_rect = RoundedRectangle(pos=self.pos, size=(self.width, dp(4)), radius=[dp(2)])
+            self._bd_col = Color(*rgba("#64748B"))
+            self._bd_line = Line(rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(8)), width=1.0)
+
+        self._title_lbl = Label(
+            text=title, color=rgba(eng.C_MUTED), font_size=sp(9.0), bold=True,
+            halign="center", valign="middle",
+        )
+        self._val_lbl = Label(
+            text="--", color=rgba(eng.C_NAVY), font_size=sp(10.8), bold=True,
+            halign="center", valign="middle",
+        )
+        self.add_widget(self._title_lbl)
+        self.add_widget(self._val_lbl)
+        self.bind(pos=self._sync, size=self._sync, state=self._sync_state)
+        if on_press_cb is not None:
+            self.bind(on_release=lambda _inst: on_press_cb())
+
+    def _sync(self, *_a):
+        self._bg_rect.pos = self.pos
+        self._bg_rect.size = self.size
+        self._bar_rect.pos = (self.x + dp(4), self.top - dp(5))
+        self._bar_rect.size = (max(dp(4), self.width - dp(8)), dp(4))
+        self._bd_line.rounded_rectangle = (self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(8))
+        self._title_lbl.pos = (self.x, self.y + self.height * 0.48)
+        self._title_lbl.size = (self.width, self.height * 0.44)
+        self._title_lbl.text_size = self._title_lbl.size
+        self._val_lbl.pos = (self.x, self.y + dp(2))
+        self._val_lbl.size = (self.width, self.height * 0.48)
+        self._val_lbl.text_size = self._val_lbl.size
+
+    def _sync_state(self, *_a):
+        r, g, b, a = rgba(self._bg_hex)
+        self._bg_col.rgba = (r * 0.90, g * 0.90, b * 0.90, a) if self.state == "down" else (r, g, b, a)
+
+    def set_kpi(self, value_str, bg_hex, fg_hex, accent_hex):
+        self._bg_hex = bg_hex
+        self._accent_hex = accent_hex
+        self._sync_state()
+        self._bar_col.rgba = rgba(accent_hex)
+        self._val_lbl.text = value_str
+        self._val_lbl.color = rgba(fg_hex)
+
+
+class ModernMenuButton(Button):
+    """Canvas-drawn modern hamburger / close (X) menu button (DPI & font independent)."""
+
+    def __init__(
+        self,
+        bg_hex="#26466D",
+        active_hex="#0F766E",
+        icon_hex="#FFFFFF",
+        width_dp=38,
+        height_dp=30,
+        on_press_cb=None,
+        **kwargs,
+    ):
+        super().__init__(
+            text="",
+            background_normal="",
+            background_down="",
+            background_color=(0, 0, 0, 0),
+            size_hint=(None, None),
+            size=(dp(width_dp), dp(height_dp)),
+            **kwargs,
+        )
+        self._bg_hex = bg_hex
+        self._active_hex = active_hex
+        self._icon_hex = icon_hex
+        self._is_open = False
+        self.bind(pos=self._redraw, size=self._redraw, state=self._redraw)
+        if on_press_cb is not None:
+            self.bind(on_release=lambda _inst: on_press_cb())
+        self._redraw()
+
+    def set_menu_state(self, is_open, active_hex=None):
+        self._is_open = bool(is_open)
+        if active_hex is not None:
+            self._active_hex = active_hex
+        self._redraw()
+
+    def _redraw(self, *_a):
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        w, h = self.width, self.height
+        if w <= 2 or h <= 2:
+            return
+        rad = dp(7)
+        base_rgba = rgba(self._active_hex if self._is_open else self._bg_hex)
+        if self.state == "down":
+            base_rgba = (base_rgba[0] * 0.78, base_rgba[1] * 0.78, base_rgba[2] * 0.78, 1.0)
+
+        with self.canvas.before:
+            Color(*base_rgba)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[rad])
+            Color(1.0, 1.0, 1.0, 0.34 if self._is_open else 0.22)
+            Line(
+                rounded_rectangle=(
+                    self.x + 0.5,
+                    self.y + 0.5,
+                    max(1.0, w - 1.0),
+                    max(1.0, h - 1.0),
+                    rad,
+                ),
+                width=1.0,
+            )
+
+        cx, cy = self.center_x, self.center_y
+        iw = min(w * 0.48, dp(18))
+        ih = min(h * 0.44, dp(12.5))
+        with self.canvas.after:
+            Color(*rgba(self._icon_hex))
+            if not self._is_open:
+                bh = dp(2.2)
+                br = bh * 0.5
+                x0 = cx - iw * 0.5
+                # Sleek 3-bar Material-style hamburger icon
+                RoundedRectangle(pos=(x0, cy + ih * 0.5 - bh * 0.5), size=(iw, bh), radius=[br])
+                RoundedRectangle(pos=(x0, cy - bh * 0.5), size=(iw, bh), radius=[br])
+                RoundedRectangle(pos=(x0, cy - ih * 0.5 - bh * 0.5), size=(iw * 0.72, bh), radius=[br])
+            else:
+                r = min(iw, ih) * 0.46
+                Line(points=[cx - r, cy - r, cx + r, cy + r], width=dp(1.6), cap="round")
+                Line(points=[cx - r, cy + r, cx + r, cy - r], width=dp(1.6), cap="round")
+
+
+class ModePillButton(Button):
+    """Modern rounded mode pill with vector chevron indicator."""
+
+    def __init__(
+        self,
+        text="BASIC",
+        bg_hex="#0F766E",
+        fg_hex="#FFFFFF",
+        font_sp=9.5,
+        width_dp=78,
+        height_dp=28,
+        on_press_cb=None,
+        **kwargs,
+    ):
+        super().__init__(
+            text=text,
+            background_normal="",
+            background_down="",
+            background_color=(0, 0, 0, 0),
+            color=rgba(fg_hex),
+            font_size=sp(font_sp),
+            bold=True,
+            halign="left",
+            valign="middle",
+            padding=(dp(9), dp(0)),
+            size_hint=(None, None),
+            size=(dp(width_dp), dp(height_dp)),
+            **kwargs,
+        )
+        self._bg_hex = bg_hex
+        self._fg_hex = fg_hex
+        self._is_open = False
+        self.bind(pos=self._redraw, size=self._redraw, state=self._redraw)
+        if on_press_cb is not None:
+            self.bind(on_release=lambda _inst: on_press_cb())
+        self._redraw()
+
+    def set_pill(self, text=None, bg_hex=None, fg_hex=None, is_open=None):
+        if text is not None:
+            self.text = text
+        if bg_hex is not None:
+            self._bg_hex = bg_hex
+        if fg_hex is not None:
+            self._fg_hex = fg_hex
+            self.color = rgba(fg_hex)
+        if is_open is not None:
+            self._is_open = bool(is_open)
+        self._redraw()
+
+    def _redraw(self, *_a):
+        self.text_size = (max(self.width - dp(12), dp(20)), self.height)
+        self.canvas.before.clear()
+        self.canvas.after.clear()
+        w, h = self.width, self.height
+        if w <= 2 or h <= 2:
+            return
+        rad = h * 0.5
+        base_rgba = rgba(self._bg_hex)
+        if self.state == "down":
+            base_rgba = (base_rgba[0] * 0.80, base_rgba[1] * 0.80, base_rgba[2] * 0.80, 1.0)
+
+        with self.canvas.before:
+            Color(*base_rgba)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[rad])
+            Color(1.0, 1.0, 1.0, 0.28)
+            Line(
+                rounded_rectangle=(
+                    self.x + 0.5,
+                    self.y + 0.5,
+                    max(1.0, w - 1.0),
+                    max(1.0, h - 1.0),
+                    rad,
+                ),
+                width=1.0,
+            )
+
+        cx = self.right - dp(12)
+        cy = self.center_y
+        dx = dp(3.4)
+        dy = dp(2.1)
+        pts = (
+            [cx - dx, cy - dy, cx, cy + dy, cx + dx, cy - dy]
+            if self._is_open
+            else [cx - dx, cy + dy, cx, cy - dy, cx + dx, cy + dy]
+        )
+        with self.canvas.after:
+            Color(*rgba(self._fg_hex))
+            Line(points=pts, width=dp(1.4), cap="round", joint="round")
 
 
 class BadgeLabel(Label):
-    """Compact status pill for card headers (100.0%, N2%, Synced, etc.)."""
+    """Rounded Material 3 status pill for card headers (100.0%, N2%, Synced, etc.)."""
 
     def __init__(self, text="--", bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG, width_dp=78, **kwargs):
         super().__init__(
             text=text,
             color=rgba(fg_hex),
-            font_size=sp(10.5),
+            font_size=sp(10.2),
             bold=True,
             size_hint=(None, None),
             size=(dp(width_dp), dp(22)),
@@ -377,12 +720,13 @@ class BadgeLabel(Label):
         )
         with self.canvas.before:
             self._bg_col = Color(*rgba(bg_hex))
-            self._bg_rect = Rectangle(pos=self.pos, size=self.size)
+            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(11)])
         self.bind(pos=self._sync, size=self._sync)
 
     def _sync(self, *_a):
         self._bg_rect.pos = self.pos
         self._bg_rect.size = self.size
+        self._bg_rect.radius = [self.height * 0.5]
         self.text_size = self.size
 
     def set_badge(self, text, bg_hex=None, fg_hex=None):
@@ -394,12 +738,12 @@ class BadgeLabel(Label):
 
 
 class StyledInput(TextInput):
-    """High-contrast daylight control-room input field (yellow tint, navy text)."""
+    """Friendly daylight input field with yellow editable tint & active blue focus ring."""
 
     def __init__(
         self,
         multiline=False,
-        height_dp=32,
+        height_dp=34,
         halign="right",
         font_sp=12,
         readonly=False,
@@ -416,22 +760,29 @@ class StyledInput(TextInput):
             background_active="",
             background_color=rgba("#E5E7EB" if readonly else eng.C_INPUT),
             foreground_color=rgba(eng.C_MUTED if readonly else eng.C_INP_FG),
-            cursor_color=rgba(eng.C_NAVY),
+            cursor_color=rgba(eng.C_BLUE),
             font_size=sp(font_sp),
             halign=halign,
-            padding=(dp(5), dp(6) if not multiline else dp(5)),
+            padding=(dp(6), dp(7) if not multiline else dp(5)),
             size_hint_y=None,
             height=dp(height_dp),
             readonly=readonly,
             **kwargs,
         )
         with self.canvas.after:
-            Color(*rgba("#94A3B8"))
-            self._bd = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
-        self.bind(pos=self._sync_bd, size=self._sync_bd)
+            self._bd_col = Color(*rgba("#94A3B8"))
+            self._bd = Line(
+                rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(6)),
+                width=1.0,
+            )
+        self.bind(pos=self._sync_bd, size=self._sync_bd, focus=self._sync_focus)
 
     def _sync_bd(self, *_a):
-        self._bd.rectangle = (self.x, self.y, self.width, self.height)
+        self._bd.rounded_rectangle = (self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(6))
+
+    def _sync_focus(self, _inst, focused):
+        self._bd_col.rgba = rgba(eng.C_BLUE if focused else "#94A3B8")
+        self._bd.width = 1.6 if focused else 1.0
 
     def set_enabled(self, enabled):
         self.disabled = not enabled
@@ -440,9 +791,9 @@ class StyledInput(TextInput):
 
 
 class StyledSpinner(Spinner):
-    """Clean portrait-friendly dropdown replacement for ttk.Combobox."""
+    """Clean rounded portrait-friendly dropdown selector."""
 
-    def __init__(self, text="", values=(), height_dp=32, font_sp=11.5, **kwargs):
+    def __init__(self, text="", values=(), height_dp=34, font_sp=11.5, **kwargs):
         super().__init__(
             text=text,
             values=tuple(values),
@@ -465,21 +816,25 @@ class StyledSpinner(Spinner):
             self._dropdown.do_scroll_x = False
         with self.canvas.after:
             Color(*rgba("#94A3B8"))
-            self._bd = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.0)
+            self._bd = Line(
+                rounded_rectangle=(self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(6)),
+                width=1.0,
+            )
         self.bind(pos=self._sync_bd, size=self._sync_bd)
 
     def _sync_bd(self, *_a):
-        self._bd.rectangle = (self.x, self.y, self.width, self.height)
+        self._bd.rounded_rectangle = (self.x, self.y, max(1.0, self.width), max(1.0, self.height), dp(6))
 
 
 class Card(BgBox):
-    """Standard titled card container with .header and .body layouts."""
+    """Modern rounded Material 3 card with optional '?' help button & plain-English hint."""
 
-    def __init__(self, title, header_bg=eng.C_SLATE, **kwargs):
+    def __init__(self, title, header_bg=eng.C_SLATE, help_cb=None, hint_text=None, **kwargs):
         super().__init__(
             orientation="vertical",
             bg_hex=eng.C_CARD,
-            border_hex="#CBD5E1",
+            border_hex=eng.C_CARD_BD,
+            radius_dp=10,
             size_hint_y=None,
             **kwargs,
         )
@@ -488,41 +843,69 @@ class Card(BgBox):
         self.header = BgBox(
             orientation="horizontal",
             bg_hex=header_bg,
+            radius_dp=8,
             size_hint_y=None,
-            height=dp(30),
-            padding=(dp(7), dp(3)),
-            spacing=dp(4),
+            height=dp(32),
+            padding=(dp(8), dp(4)),
+            spacing=dp(5),
         )
         self.title_lbl = Label(
             text=title,
             color=rgba("#FFFFFF"),
-            font_size=sp(11.5),
+            font_size=sp(11.3),
             bold=True,
             halign="left",
             valign="middle",
         )
         self.title_lbl.bind(size=lambda i, s: setattr(i, "text_size", s))
         self.header.add_widget(self.title_lbl)
+        if help_cb is not None:
+            self.header.add_widget(HelpCircleButton(on_press_cb=help_cb, size_dp=22))
         self.add_widget(self.header)
+
+        self.hint_lbl = None
+        if hint_text:
+            self.hint_lbl = WrapLabel(
+                text=hint_text,
+                fg_hex="#1E3A8A",
+                bg_hex="#E0F2FE",
+                font_sp=10.0,
+                pad_x=8,
+                pad_y=4,
+                min_h=22,
+                radius_dp=0,
+            )
+            self.add_widget(self.hint_lbl)
 
         self.body = BoxLayout(
             orientation="vertical",
             size_hint_y=None,
-            padding=(dp(6), dp(6)),
-            spacing=dp(4),
+            padding=(dp(7), dp(7)),
+            spacing=dp(5),
         )
         self.body.bind(minimum_height=self.body.setter("height"))
         self.add_widget(self.body)
 
+    def set_hint_visible(self, visible):
+        if self.hint_lbl is None:
+            return
+        if visible:
+            if self.hint_lbl.parent is None:
+                self.add_widget(self.hint_lbl, index=1)
+        else:
+            if self.hint_lbl.parent is not None:
+                self.remove_widget(self.hint_lbl)
+
 
 class CollapsibleCard(BgBox):
-    """Fold/unfold card container for dense Ops 52 & Parameters sections."""
+    """Rounded fold/unfold card container for Ops 52 & Parameters sections."""
 
     def __init__(self, title, expanded=True, accent=eng.C_SLATE, **kwargs):
         super().__init__(
             orientation="vertical",
             bg_hex=eng.C_CARD,
-            border_hex="#CBD5E1",
+            border_hex=eng.C_CARD_BD,
+            radius_dp=10,
             size_hint_y=None,
             **kwargs,
         )
@@ -534,9 +917,10 @@ class CollapsibleCard(BgBox):
             text=self._fmt_title(),
             bg_hex=accent,
             fg_hex="#FFFFFF",
-            font_sp=11.5,
+            font_sp=11.3,
             bold=True,
-            height_dp=32,
+            height_dp=34,
+            radius_dp=8,
             on_press_cb=self.toggle,
         )
         self.hdr_btn.halign = "left"
@@ -546,7 +930,7 @@ class CollapsibleCard(BgBox):
         self.body = BoxLayout(
             orientation="vertical",
             size_hint_y=None,
-            padding=(dp(5), dp(5)),
+            padding=(dp(6), dp(6)),
             spacing=dp(4),
         )
         self.body.bind(minimum_height=self.body.setter("height"))
@@ -693,14 +1077,22 @@ class BFMasterKivyApp(App):
         self.current_chart = 0
         self.active_rm_cat = "Sinter"
         self.preset_var = ReactiveVar("", on_change=None)
+        self.ui_mode = self.data.get("meta", {}).get("ui_mode", "basic")
+        if self.ui_mode not in eng.UI_MODES:
+            self.ui_mode = "basic"
+        self.simple_hints = bool(self.data.get("meta", {}).get("simple_hints", True))
+        self._top_menu_open = False
+        self._allowed_charts = list(eng.UI_MODE_META[self.ui_mode]["charts"])
+        self._hint_cards = []
+        self._tab_guide_strips = []
+        self._coach_action_id = "export_pdf"
 
         self._init_all_vars()
 
-        # Root Portrait Shell
+        # Root Portrait Shell (Top Header + Tappable KPI Strip + Main Screen + Bottom Thumb Nav)
         root = BgBox(orientation="vertical", bg_hex=eng.C_BG)
         root.add_widget(self._build_header(self._loaded_saved))
         root.add_widget(self._build_kpi_bar())
-        root.add_widget(self._build_tab_bar())
 
         self.sm = ScreenManager(transition=NoTransition())
         self.screens = {}
@@ -709,6 +1101,7 @@ class BFMasterKivyApp(App):
             self.sm.add_widget(scr)
             self.screens[tab_id] = scr
         root.add_widget(self.sm)
+        root.add_widget(self._build_tab_bar())
 
         # Build Tabs 1-8
         self._build_tab1(self.screens["burden"])
@@ -720,6 +1113,8 @@ class BFMasterKivyApp(App):
         self._build_tab7_units(self.screens["units"])
         self._build_tab6(self.screens["params"])
 
+        self._apply_simple_hints(self.simple_hints, announce=False)
+        self._apply_ui_mode(self.ui_mode, announce=False, close_menu=True)
         self._switch_tab("burden")
         self._updating = False
         Clock.schedule_once(self._startup_compute, 0.20)
@@ -859,138 +1254,418 @@ class BFMasterKivyApp(App):
 
 
     # ------------------------------------------------------------------
-    # Persistent Top Header, 6-KPI Strip & 6-Tab Bar
+    # Persistent Top Header + Collapsible Mode Menu, KPI Strip & Tab Bar
     # ------------------------------------------------------------------
+    def _tier_allows(self, req_tier, mode=None):
+        cur = mode or self.ui_mode
+        return eng.TIER_RANK.get(cur, 0) >= eng.TIER_RANK.get(req_tier, 0)
+
+    def _rebuild_tiered_box(self, container, items, mode=None):
+        """Show only widgets permitted in the active mode (zero blank gaps)."""
+        if container is None:
+            return
+        container.clear_widgets()
+        for w, req_tier in items:
+            if self._tier_allows(req_tier, mode):
+                container.add_widget(w)
+
+    def _rebuild_tiered_grid(self, grid, items, mode=None, max_cols=None, row_h_dp=32, spacing_dp=3, pad_y_dp=6):
+        """Rebuild a GridLayout with mode-permitted children and exact dynamic height."""
+        if grid is None:
+            return 0
+        grid.clear_widgets()
+        visible = [w for w, req_tier in items if self._tier_allows(req_tier, mode)]
+        n = len(visible)
+        if n == 0:
+            grid.height = 0
+            return 0
+        cols = min(n, max_cols) if max_cols else n
+        grid.cols = max(1, cols)
+        for w in visible:
+            grid.add_widget(w)
+        rows = int(math.ceil(n / float(grid.cols)))
+        grid.height = dp(rows * row_h_dp + max(0, rows - 1) * spacing_dp + pad_y_dp)
+        return n
+
     def _build_header(self, loaded):
         hdr = BgBox(
             orientation="vertical",
             bg_hex=eng.C_NAVY,
+            border_hex="#334155",
             size_hint_y=None,
             padding=(dp(6), dp(5)),
             spacing=dp(4),
         )
         hdr.bind(minimum_height=hdr.setter("height"))
+        self.hdr_box = hdr
 
-        top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), spacing=dp(4))
-        t_lbl = Label(
-            text=f"BF MASTER SUITE v{eng.APP_VERSION}",
+        # Compact Top Row: Modern Menu Icon | Title | Mode Pill | (+LOG, Health in Pro/Expert)
+        top_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(5))
+        self.hdr_top_row = top_row
+
+        self.hdr_menu_btn = ModernMenuButton(
+            bg_hex="#26466D",
+            active_hex=eng.UI_MODE_META[self.ui_mode]["accent"],
+            width_dp=38,
+            height_dp=30,
+            on_press_cb=self._toggle_top_menu,
+        )
+        self.hdr_title_lbl = Label(
+            text=f"BF MASTER v{eng.APP_VERSION}",
             color=rgba("#FFFFFF"),
-            font_size=sp(13),
+            font_size=sp(12.2),
             bold=True,
             halign="left",
             valign="middle",
         )
-        t_lbl.bind(size=lambda i, s: setattr(i, "text_size", s))
-        top_row.add_widget(t_lbl)
+        self.hdr_title_lbl.bind(size=lambda i, s: setattr(i, "text_size", s))
 
-        top_row.add_widget(
-            FlatButton(
-                text="+ LOG",
-                bg_hex="#0F766E",
-                font_sp=10.0,
-                height_dp=26,
-                size_hint_x=None,
-                width=dp(58),
-                on_press_cb=self.on_log_shift_snapshot,
-            )
+        self.hdr_mode_pill = ModePillButton(
+            text=eng.UI_MODE_META[self.ui_mode]["label"],
+            bg_hex=eng.UI_MODE_META[self.ui_mode]["accent"],
+            font_sp=9.5,
+            width_dp=78,
+            height_dp=28,
+            on_press_cb=self._toggle_top_menu,
         )
-
-        self.hdr_health_btn = FlatButton(
-            text="Health: --",
-            bg_hex=eng.C_SLATE,
-            font_sp=10.5,
-            height_dp=26,
+        self.hdr_log_btn = FlatButton(
+            text="+ LOG",
+            bg_hex="#0E7490",
+            font_sp=9.6,
+            height_dp=28,
             size_hint_x=None,
-            width=dp(88),
+            width=dp(50),
+            on_press_cb=self.on_log_shift_snapshot,
+        )
+        self.hdr_help_btn = HelpCircleButton(
+            on_press_cb=self._show_quick_start_tour,
+            size_dp=28,
+            bg_hex="#E0F2FE",
+            fg_hex=eng.C_NAVY,
+        )
+        self.hdr_health_btn = FlatButton(
+            text="H: --",
+            bg_hex=eng.C_SLATE,
+            font_sp=9.6,
+            height_dp=28,
+            size_hint_x=None,
+            width=dp(58),
             on_press_cb=self._jump_to_advisor,
         )
-        top_row.add_widget(self.hdr_health_btn)
+        self._hdr_top_items = [
+            (self.hdr_menu_btn,   "basic"),
+            (self.hdr_title_lbl,  "basic"),
+            (self.hdr_mode_pill,  "basic"),
+            (self.hdr_help_btn,   "basic"),
+            (self.hdr_log_btn,    "pro"),
+            (self.hdr_health_btn, "pro"),
+        ]
+        self._rebuild_tiered_box(top_row, self._hdr_top_items, self.ui_mode)
         hdr.add_widget(top_row)
 
+        # Collapsible Top Menu Drawer (Starts Collapsed by Default)
+        menu = BgBox(
+            orientation="vertical",
+            bg_hex="#172B47",
+            border_hex="#38BDF8",
+            size_hint_y=None,
+            padding=(dp(6), dp(6)),
+            spacing=dp(5),
+        )
+        menu.bind(minimum_height=menu.setter("height"))
+        self.top_menu_panel = menu
+
+        m_hdr = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(24), spacing=dp(4))
+        m_hdr.add_widget(
+            WrapLabel(
+                "WORKSPACE MODE (TAP TO SWITCH)",
+                fg_hex="#E2E8F0", font_sp=10.0, bold=True, pad_x=2, pad_y=1, min_h=22,
+            )
+        )
+        m_hdr.add_widget(
+            FlatButton(
+                "30s GUIDE",
+                bg_hex="#0284C7",
+                font_sp=9.0,
+                height_dp=24,
+                size_hint_x=None,
+                width=dp(74),
+                on_press_cb=self._show_quick_start_tour,
+            )
+        )
+        m_hdr.add_widget(
+            FlatButton(
+                "MODES",
+                bg_hex="#334155",
+                font_sp=9.0,
+                height_dp=24,
+                size_hint_x=None,
+                width=dp(60),
+                on_press_cb=self._show_mode_guide_popup,
+            )
+        )
+        menu.add_widget(m_hdr)
+
+        mode_row = GridLayout(cols=3, size_hint_y=None, height=dp(42), spacing=dp(4))
+        self.mode_select_btns = {}
+        for mid in eng.UI_MODES:
+            meta = eng.UI_MODE_META[mid]
+            btn = FlatButton(
+                text=f"{meta['label']}\n({meta['pct']})",
+                bg_hex="#334155",
+                fg_hex="#E2E8F0",
+                font_sp=10.0,
+                height_dp=42,
+                on_press_cb=lambda m=mid: self._apply_ui_mode(m, announce=True, close_menu=True),
+            )
+            mode_row.add_widget(btn)
+            self.mode_select_btns[mid] = btn
+        menu.add_widget(mode_row)
+
+        self.menu_mode_desc = WrapLabel(
+            "", fg_hex="#DBEAFE", bg_hex="#172554",
+            font_sp=9.8, pad_x=5, pad_y=3, min_h=24,
+        )
+        menu.add_widget(self.menu_mode_desc)
+
+        self.menu_hints_btn = FlatButton(
+            text="SIMPLE HINTS & COACH: ON (TAP TO HIDE)",
+            bg_hex="#0F766E",
+            font_sp=9.8,
+            height_dp=30,
+            on_press_cb=self._toggle_simple_hints,
+        )
+        menu.add_widget(self.menu_hints_btn)
+
+        self.hdr_act_row = GridLayout(cols=4, size_hint_y=None, height=dp(32), spacing=dp(4))
+        self._hdr_act_items = [
+            (FlatButton("SAVE DEF",   eng.C_GREEN,  font_sp=10.0, height_dp=32, on_press_cb=self.save_defaults),        "basic"),
+            (FlatButton("RELOAD",     eng.C_AMBER,  font_sp=10.0, height_dp=32, on_press_cb=self.reload_defaults),      "basic"),
+            (FlatButton("BURDEN PDF", eng.C_BLUE,   font_sp=10.0, height_dp=32, on_press_cb=self.on_export_burden_pdf), "basic"),
+            (FlatButton("SHIFT PDF",  eng.C_PURPLE, font_sp=10.0, height_dp=32, on_press_cb=self.on_export_master_pdf), "pro"),
+        ]
+        menu.add_widget(self.hdr_act_row)
+
         init_msg = (
-            f"Auto-loaded saved defaults ({os.path.basename(self.config_path)})"
+            f"Auto-loaded defaults ({os.path.basename(self.config_path)})"
             if loaded
-            else "Loaded factory 581 m3 8-layer defaults"
+            else "Loaded factory defaults | Tap top menu icon to switch Basic/Pro/Expert"
         )
         self.status_lbl = WrapLabel(
-            text=init_msg, fg_hex="#CBD5E1", font_sp=10, pad_x=2, pad_y=1, min_h=18
+            text=init_msg, fg_hex="#CBD5E1", font_sp=9.8, pad_x=2, pad_y=1, min_h=17
         )
         hdr.add_widget(self.status_lbl)
-
-        btn_row = GridLayout(cols=4, size_hint_y=None, height=dp(32), spacing=dp(4))
-        btn_row.add_widget(FlatButton("SAVE DEF",   eng.C_GREEN,  font_sp=10.5, height_dp=32, on_press_cb=self.save_defaults))
-        btn_row.add_widget(FlatButton("RELOAD",     eng.C_AMBER,  font_sp=10.5, height_dp=32, on_press_cb=self.reload_defaults))
-        btn_row.add_widget(FlatButton("BURDEN PDF", eng.C_BLUE,   font_sp=10.5, height_dp=32, on_press_cb=self.on_export_burden_pdf))
-        btn_row.add_widget(FlatButton("SHIFT PDF",  eng.C_PURPLE, font_sp=10.5, height_dp=32, on_press_cb=self.on_export_master_pdf))
-        hdr.add_widget(btn_row)
         return hdr
+
+    def _toggle_top_menu(self, force_state=None):
+        new_state = (not self._top_menu_open) if force_state is None else bool(force_state)
+        self._top_menu_open = new_state
+        meta = eng.UI_MODE_META[self.ui_mode]
+        self.hdr_menu_btn.set_menu_state(new_state, active_hex=meta["accent"])
+        self.hdr_mode_pill.set_pill(text=meta["label"], bg_hex=meta["accent"], is_open=new_state)
+        if new_state:
+            if self.top_menu_panel.parent is None:
+                # Insert drawer right between top_row and status_lbl
+                self.hdr_box.add_widget(self.top_menu_panel, index=1)
+        else:
+            if self.top_menu_panel.parent is not None:
+                self.hdr_box.remove_widget(self.top_menu_panel)
+
+    def _show_mode_guide_popup(self):
+        lines = [
+            "3-TIER WORKSPACE MODES",
+            "Switch anytime from the top menu button without losing any entered data.",
+            "",
+            eng.UI_MODE_META["basic"]["summary"],
+            "",
+            eng.UI_MODE_META["pro"]["summary"],
+            "",
+            eng.UI_MODE_META["expert"]["summary"],
+        ]
+        self.show_info("Basic / Pro / Expert Mode Guide", "\n".join(lines))
+
+    def _show_quick_start_tour(self):
+        self.show_info("How To Use (30-Second Guide)", eng.QUICK_START_TOUR_TEXT)
+
+    def _show_card_help(self, help_key):
+        title, body = eng.CARD_SIMPLE_HELP.get(
+            help_key, ("Quick Help", "Edit yellow boxes to update live furnace calculations.")
+        )
+        self.show_info(title, body)
+
+    def _show_kpi_explainer(self, kpi_key):
+        info = eng.KPI_PLAIN_HELP.get(kpi_key)
+        if not info:
+            return
+        cur_val = self.kpi_boxes[kpi_key]._val_lbl.text if kpi_key in self.kpi_boxes else "--"
+        msg = (
+            f"Current Value: {cur_val}\n\n"
+            f"What is this?\n{info['what']}\n\n"
+            f"What is GOOD?\n{info['good']}\n\n"
+            f"How to adjust it:\n{info['fix']}"
+        )
+        jump_tab = info.get("jump_tab")
+        box = BgBox(orientation="vertical", bg_hex=eng.C_CARD, padding=dp(10), spacing=dp(8))
+        sv = ScrollView(do_scroll_x=False, do_scroll_y=True)
+        sv.add_widget(WrapLabel(text=msg, fg_hex=eng.C_TEXT, font_sp=11.8, pad_x=4, pad_y=4))
+        box.add_widget(sv)
+        pop = Popup(
+            title=info["title"],
+            content=box,
+            size_hint=(0.92, None),
+            height=dp(300),
+            title_color=rgba("#FFFFFF"),
+            separator_color=rgba(eng.C_BLUE),
+        )
+        can_jump = bool(jump_tab and jump_tab in eng.UI_MODE_META[self.ui_mode]["tabs"])
+        row = GridLayout(cols=2 if can_jump else 1, size_hint_y=None, height=dp(38), spacing=dp(8))
+        if can_jump:
+            def _go():
+                pop.dismiss()
+                self._switch_tab(jump_tab)
+                if kpi_key == "b2":
+                    Clock.schedule_once(lambda _dt: scroll_to_widget(self.tab1_scroll, self.jump_targets.get("flux_adv")), 0.05)
+                elif kpi_key == "health" and self._tier_allows("pro"):
+                    self._select_tab5_subtab("advisor")
+            row.add_widget(FlatButton("GO TO FIX", bg_hex=eng.C_GREEN, height_dp=38, on_press_cb=_go))
+        row.add_widget(FlatButton("GOT IT", bg_hex=eng.C_BLUE, height_dp=38, on_press_cb=pop.dismiss))
+        box.add_widget(row)
+        pop.open()
+
+    def _toggle_simple_hints(self):
+        self._apply_simple_hints(not self.simple_hints, announce=True)
+
+    def _apply_simple_hints(self, enabled, announce=False):
+        self.simple_hints = bool(enabled)
+        if "simple_hints" in self.meta_vars:
+            self.meta_vars["simple_hints"].set(self.simple_hints, notify=False)
+        if hasattr(self, "menu_hints_btn"):
+            if self.simple_hints:
+                self.menu_hints_btn.set_style(bg_hex="#0F766E", text="SIMPLE HINTS & COACH: ON (TAP TO HIDE)")
+            else:
+                self.menu_hints_btn.set_style(bg_hex="#475569", text="SIMPLE HINTS & COACH: OFF (TAP TO SHOW)")
+        for card in self._hint_cards:
+            try:
+                card.set_hint_visible(self.simple_hints)
+            except Exception:
+                pass
+        for parent_box, strip in self._tab_guide_strips:
+            try:
+                if self.simple_hints:
+                    if strip.parent is None:
+                        parent_box.add_widget(strip, index=len(parent_box.children))
+                else:
+                    if strip.parent is not None:
+                        parent_box.remove_widget(strip)
+            except Exception:
+                pass
+        if hasattr(self, "_t1_parent") and hasattr(self, "_t1_card_items"):
+            self._rebuild_tab1_cards()
+        if announce:
+            self._set_status(
+                "Simple Hints & Smart Coach ON" if self.simple_hints else "Compact Expert View (Hints hidden)",
+                "#86EFAC", 2.6,
+            )
+
+    def _add_tab_guide_strip(self, parent_box, tab_key):
+        txt = eng.TAB_SIMPLE_GUIDES.get(tab_key, "")
+        if not txt:
+            return None
+        strip = WrapLabel(
+            text=txt,
+            fg_hex="#0F3D5E",
+            bg_hex="#E0F2FE",
+            border_hex="#7DD3FC",
+            font_sp=10.2,
+            bold=True,
+            pad_x=7,
+            pad_y=5,
+            min_h=28,
+            radius_dp=8,
+        )
+        parent_box.add_widget(strip)
+        self._tab_guide_strips.append((parent_box, strip))
+        return strip
 
     def _build_kpi_bar(self):
         bar = BgGrid(
             cols=6,
-            bg_hex=eng.C_ACCENT,
+            bg_hex=eng.C_KPI_BAR,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
-            height=dp(44),
-            padding=(dp(2), dp(3)),
-            spacing=dp(2),
+            height=dp(48),
+            padding=(dp(3), dp(4)),
+            spacing=dp(3),
         )
+        self.kpi_bar = bar
+        self._kpi_items = []
         kpis = [
-            ("hm_day",    "HM t/d"),
-            ("b2",        "B2"),
-            ("fuel_rate", "Fuel"),
-            ("raft",      "RAFT"),
-            ("dci",       "DCI"),
-            ("health",    "Score"),
+            ("hm_day",    "Iron t/d ?", "basic"),
+            ("b2",        "Slag B2 ?",  "basic"),
+            ("fuel_rate", "Fuel ?",     "basic"),
+            ("raft",      "Flame ?",    "basic"),
+            ("dci",       "DCI ?",      "pro"),
+            ("health",    "Score ?",    "pro"),
         ]
-        for key, title in kpis:
-            box = BgBox(orientation="vertical", bg_hex=eng.C_CARD, border_hex="#94A3B8", padding=(dp(1), dp(2)))
-            tl = Label(text=title, color=rgba(eng.C_MUTED), font_size=sp(9.5), bold=True)
-            vl = Label(text="--", color=rgba(eng.C_NAVY), font_size=sp(10.5), bold=True)
-            box.add_widget(tl)
-            box.add_widget(vl)
-            bar.add_widget(box)
-            self.kpi_boxes[key] = (box, tl, vl)
+        for key, title, req_tier in kpis:
+            tile = KpiTileButton(
+                title=title,
+                on_press_cb=lambda k=key: self._show_kpi_explainer(k),
+            )
+            bar.add_widget(tile)
+            self.kpi_boxes[key] = tile
+            self._kpi_items.append((tile, req_tier))
         return bar
 
     def _build_tab_bar(self):
+        """Thumb-zone Bottom Navigation Dock (Deep Midnight Ribbon + Glowing Active Pill)."""
         bar = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_DARK,
+            border_hex="#334155",
             size_hint_y=None,
-            height=dp(64),
-            padding=(dp(3), dp(3)),
-            spacing=dp(3),
+            height=dp(72),
+            padding=(dp(4), dp(5)),
+            spacing=dp(4),
         )
+        self.tab_bar = bar
+        self._tab_items = []
         tabs = [
-            ("burden", "Burden"),
-            ("rm3x",   "RM 3x"),
-            ("ops52",  "Ops 52"),
-            ("blt",    "BLT Sim"),
-            ("charts", "Charts"),
-            ("solve",  "Solvers"),
-            ("units",  "Units"),
-            ("params", "Params"),
+            ("burden", "Burden",    "basic"),
+            ("rm3x",   "Materials", "basic"),
+            ("ops52",  "Blast",     "basic"),
+            ("blt",    "BLT Sim",   "pro"),
+            ("charts", "Charts",    "basic"),
+            ("solve",  "Solvers",   "expert"),
+            ("units",  "Units",     "pro"),
+            ("params", "Settings",  "basic"),
         ]
-        for tid, label in tabs:
+        for tid, label, req_tier in tabs:
             btn = FlatButton(
                 text=label,
-                bg_hex="#DCE6F1",
-                fg_hex=eng.C_NAVY,
-                font_sp=10.5,
-                height_dp=28,
+                bg_hex=eng.C_DOCK_PILL,
+                fg_hex="#E2E8F0",
+                border_hex=eng.C_DOCK_BD,
+                font_sp=10.2,
+                height_dp=32,
+                radius_dp=10,
                 on_press_cb=lambda k=tid: self._switch_tab(k),
             )
             bar.add_widget(btn)
             self.tab_buttons[tid] = btn
+            self._tab_items.append((btn, req_tier))
         return bar
 
     def _switch_tab(self, tab_id):
+        allowed_tabs = eng.UI_MODE_META[self.ui_mode]["tabs"]
+        if tab_id not in allowed_tabs:
+            tab_id = allowed_tabs[0]
         self.sm.current = tab_id
         for tid, btn in self.tab_buttons.items():
             if tid == tab_id:
-                btn.set_style(bg_hex=eng.C_NAVY, fg_hex="#FFFFFF")
+                btn.set_style(bg_hex=eng.C_DOCK_ACT, fg_hex="#FFFFFF", border_hex=eng.C_DOCK_ACT_BD)
             else:
-                btn.set_style(bg_hex="#DCE6F1", fg_hex=eng.C_NAVY)
+                btn.set_style(bg_hex=eng.C_DOCK_PILL, fg_hex="#E2E8F0", border_hex=eng.C_DOCK_BD)
         if tab_id == "charts" and hasattr(self, "_on_enter_charts_tab"):
             self._on_enter_charts_tab()
         elif tab_id == "solve" and hasattr(self, "_on_enter_solvers_tab"):
@@ -998,18 +1673,141 @@ class BFMasterKivyApp(App):
         elif tab_id == "units" and hasattr(self, "_on_enter_units_tab"):
             self._on_enter_units_tab()
 
+    def _apply_ui_mode(self, mode, announce=True, close_menu=True):
+        """Apply Basic (56%), Pro (76%), or Expert (100%) visibility across the entire app."""
+        if mode not in eng.UI_MODES:
+            mode = "basic"
+        self.ui_mode = mode
+        if "ui_mode" in self.meta_vars:
+            self.meta_vars["ui_mode"].set(mode, notify=False)
+        meta = eng.UI_MODE_META[mode]
+        self._allowed_charts = list(meta["charts"])
+
+        # 1. Top Header, Collapsible Menu & Action Row
+        self._rebuild_tiered_box(self.hdr_top_row, self._hdr_top_items, mode)
+        menu_open_now = bool(self._top_menu_open and not close_menu)
+        self.hdr_menu_btn.set_menu_state(menu_open_now, active_hex=meta["accent"])
+        self.hdr_mode_pill.set_pill(text=meta["label"], bg_hex=meta["accent"], fg_hex="#FFFFFF", is_open=menu_open_now)
+        for mid, btn in self.mode_select_btns.items():
+            mm = eng.UI_MODE_META[mid]
+            if mid == mode:
+                btn.set_style(bg_hex=mm["accent"], fg_hex="#FFFFFF")
+            else:
+                btn.set_style(bg_hex="#334155", fg_hex="#CBD5E1")
+        self.menu_mode_desc.text = f"{meta['label']} ({meta['pct']}): {meta['tagline']}"
+        self._rebuild_tiered_grid(self.hdr_act_row, self._hdr_act_items, mode, max_cols=4, row_h_dp=32, spacing_dp=4, pad_y_dp=0)
+
+        # 2. KPI Bar (4 tappable KPIs in Basic, 6 in Pro/Expert)
+        self._rebuild_tiered_grid(self.kpi_bar, self._kpi_items, mode, max_cols=6, row_h_dp=42, spacing_dp=3, pad_y_dp=8)
+
+        # 3. Bottom Thumb Navigation Bar (5 tabs 1-row in Basic, 7-8 tabs 2-row in Pro/Expert)
+        tab_cols = 5 if mode == "basic" else 4
+        self._rebuild_tiered_grid(self.tab_bar, self._tab_items, mode, max_cols=tab_cols, row_h_dp=32, spacing_dp=4, pad_y_dp=10)
+
+        # 4. Tab 1 (Burden): Jump bar, Coach & PCI/Link cards
+        if hasattr(self, "_t1_jbar_items"):
+            j_cols = 5 if mode == "basic" else 3
+            self._rebuild_tiered_grid(self._t1_jbar, self._t1_jbar_items, mode, max_cols=j_cols, row_h_dp=30, spacing_dp=3, pad_y_dp=6)
+        if hasattr(self, "_t1_card_items"):
+            self._rebuild_tab1_cards(mode)
+
+        # 5. Tab 2 (RM 3x): Supplementary Oxide Assays (Expert only)
+        if hasattr(self, "_t2_card_items"):
+            self._rebuild_tiered_box(self._t2_parent, self._t2_card_items, mode)
+
+        # 6. Tab 3 (Ops 52): Nav bar, link row, ABP card & 7 formula sections
+        if hasattr(self, "_t3_nav_items"):
+            self._rebuild_tiered_grid(self._t3_nav_row, self._t3_nav_items, mode, max_cols=4, row_h_dp=30, spacing_dp=3, pad_y_dp=6)
+        if hasattr(self, "_t3_lnk_items"):
+            self._rebuild_tiered_grid(self._t3_lnk_row, self._t3_lnk_items, mode, max_cols=3, row_h_dp=34, spacing_dp=4, pad_y_dp=0)
+        if hasattr(self, "_t3_parent_items"):
+            self._rebuild_tiered_box(self._t3_parent, self._t3_parent_items, mode)
+        if hasattr(self, "_t3_res_title"):
+            self._t3_res_title.text = {
+                "basic":  "3. LIVE CORE BLAST, TOP GAS & TUYERE FORMULAS",
+                "pro":    "3. LIVE PROCESS, ABP & HEARTH FORMULAS",
+                "expert": "3. LIVE 52 PROCESS, HEARTH & O2 BALANCE RESULTS",
+            }[mode]
+
+        # 7. Tab 4 (BLT Sim): Presets card & button (Expert only)
+        if hasattr(self, "_t4_top_items"):
+            self._rebuild_tiered_grid(self._t4_top_row, self._t4_top_items, mode, max_cols=4, row_h_dp=30, spacing_dp=3, pad_y_dp=6)
+        if hasattr(self, "_t4_parent_items"):
+            self._rebuild_tiered_box(self._t4_parent, self._t4_parent_items, mode)
+        if hasattr(self, "_t4_res_body_items"):
+            self._rebuild_tiered_box(self._t4_res_body, self._t4_res_body_items, mode)
+
+        # 8. Tab 5 (Charts): Sub-tabs, allowed chart grid, legend & bottom bars
+        if hasattr(self, "_t5_sub_items"):
+            n_ch = len(self._allowed_charts)
+            self._tab5_sub_btns["charts"].text = f"{n_ch} Charts"
+            self._rebuild_tiered_grid(self._t5_sub_bar, self._t5_sub_items, mode, max_cols=4, row_h_dp=30, spacing_dp=2, pad_y_dp=4)
+        if hasattr(self, "_t5_chart_grid"):
+            ch_items = [(self.chart_buttons[i], "basic") for i in self._allowed_charts]
+            ch_cols = 2 if mode == "basic" else 5
+            self._rebuild_tiered_grid(self._t5_chart_grid, ch_items, mode, max_cols=ch_cols, row_h_dp=28, spacing_dp=2, pad_y_dp=2)
+        if hasattr(self, "_t5_legend_lbl"):
+            self._t5_legend_lbl.text = {
+                "basic":  "Basic Charts: Slag Fluidity Window & Fuel/Carbon Split",
+                "pro":    "Pro Charts: Core BLT Physics (5) + ABP, Slag, Fuel & Trend (4)",
+                "expert": "Expert Charts: All 10 BLT Physics + All 5 Process & Trend Charts",
+            }[mode]
+        if hasattr(self, "_t5_exp_items"):
+            exp_items = [
+                (w, t) for w, t, only_basic in self._t5_exp_items
+                if (only_basic and mode == "basic") or (not only_basic and self._tier_allows(t, mode))
+            ]
+            self._t5_exp_bar.clear_widgets()
+            self._t5_exp_bar.cols = max(1, len(exp_items))
+            for w, _ in exp_items:
+                self._t5_exp_bar.add_widget(w)
+        if hasattr(self, "_t5_rpt_btn_items"):
+            self._rebuild_tiered_grid(self._t5_rpt_btn_row, self._t5_rpt_btn_items, mode, max_cols=4, row_h_dp=34, spacing_dp=3, pad_y_dp=0)
+
+        # 9. Tab 6 (Params): Parameter cards & Export buttons
+        if hasattr(self, "_t6_parent_items"):
+            self._rebuild_tiered_box(self._t6_parent, self._t6_parent_items, mode)
+        if hasattr(self, "_t6_exp_grid_items"):
+            self._rebuild_tiered_grid(self._t6_exp_grid, self._t6_exp_grid_items, mode, max_cols=2, row_h_dp=36, spacing_dp=4, pad_y_dp=2)
+        if hasattr(self, "_t6_exp_body_items"):
+            self._rebuild_tiered_box(self._t6_exp_body, self._t6_exp_body_items, mode)
+
+        # 10. Tab 7 (Units): Sub-tabs (2 in Pro, 4 in Expert)
+        if hasattr(self, "_t7_sub_items"):
+            self._rebuild_tiered_grid(self._t7_sub_bar, self._t7_sub_items, mode, max_cols=4, row_h_dp=30, spacing_dp=2, pad_y_dp=4)
+
+        # 11. Safe Active Screen / Sub-Tab / Chart Fallbacks when switching down
+        if self.sm.current not in meta["tabs"]:
+            self._switch_tab("burden")
+        if hasattr(self, "_tab5_active") and self._tab5_active not in meta["tab5_subs"]:
+            self._select_tab5_subtab("charts", render_now=False)
+        if self.current_chart not in self._allowed_charts:
+            self.current_chart = self._allowed_charts[0]
+            if self.lbl_chart_title is not None:
+                self.lbl_chart_title.text = eng.CHART_NAMES[self.current_chart]
+            self._style_chart_buttons(self.current_chart)
+            self._chart_dirty = True
+        if hasattr(self, "_uc_active_sub") and self._uc_active_sub not in meta["units_subs"]:
+            self._select_units_subtab("conv", render_now=False)
+
+        if close_menu:
+            self._toggle_top_menu(force_state=False)
+
+        if not self._updating:
+            if self.sm.current == "charts" and self._tab5_active == "charts":
+                self._render_current_chart()
+            if announce:
+                self._set_status(f"Mode: {meta['label']} ({meta['pct']} features) — {meta['tagline']}", "#86EFAC", 3.5)
+
     def _set_kpi(self, key, value_str, state="neutral"):
         if key not in self.kpi_boxes:
             return
-        box, _tl, vl = self.kpi_boxes[key]
-        bg, fg = {
-            "ok": (eng.C_OK_BG, eng.C_OK_FG),
-            "warn": (eng.C_WARN_BG, eng.C_WARN_FG),
-            "err": (eng.C_ERR_BG, eng.C_ERR_FG),
-        }.get(state, (eng.C_CARD, eng.C_NAVY))
-        box.set_bg(bg)
-        vl.text = value_str
-        vl.color = rgba(fg)
+        bg, fg, acc = {
+            "ok":   (eng.C_OK_BG,   eng.C_OK_FG,   "#16A34A"),
+            "warn": (eng.C_WARN_BG, eng.C_WARN_FG, "#D97706"),
+            "err":  (eng.C_ERR_BG,  eng.C_ERR_FG,  "#DC2626"),
+        }.get(state, (eng.C_CARD, eng.C_NAVY, "#3B82F6"))
+        self.kpi_boxes[key].set_kpi(value_str, bg, fg, acc)
 
     def _set_status(self, text, color_hex="#CBD5E1", auto_clear_s=0.0):
         if self._status_ev is not None:
@@ -1026,6 +1824,8 @@ class BFMasterKivyApp(App):
             )
 
     def _jump_to_advisor(self):
+        if not self._tier_allows("pro"):
+            return
         self._switch_tab("charts")
         if hasattr(self, "_select_tab5_subtab"):
             self._select_tab5_subtab("advisor")
@@ -1056,7 +1856,7 @@ class BFMasterKivyApp(App):
 
     def _init_all_vars(self):
         for k, v in self.data["meta"].items():
-            self.meta_vars[k] = self._make_var(v)
+            self.meta_vars[k] = self._make_var(v, is_bool=(k == "simple_hints"))
         for k, v in self.data["hm_targets"].items():
             self.hm_vars[k] = self._make_var(v)
         for k, v in self.data["metallic_mix"].items():
@@ -1081,7 +1881,7 @@ class BFMasterKivyApp(App):
 
         mat_fields = (
             "sub_pct", "wet_kg", "moist", "ash", "fc", "fe", "cao", "mgo",
-            "sio2", "al2o3", "mn", "p", "s", "alk", "d1", "d2", "in_burden",
+            "sio2", "al2o3", "mn", "p", "s", "alk", "d1", "in_burden",
         )
         for item in self.data["materials"]:
             mid = item["id"]
@@ -1104,6 +1904,8 @@ class BFMasterKivyApp(App):
         """Assemble the complete Single-Source-of-Truth config dict from all ReactiveVars."""
         cfg = copy.deepcopy(eng.DEFAULT_DATA)
         cfg["meta"]["plant_name"] = self.meta_vars["plant_name"].get().strip() or eng.DEFAULT_DATA["meta"]["plant_name"]
+        cfg["meta"]["ui_mode"] = self.ui_mode if self.ui_mode in eng.UI_MODES else "basic"
+        cfg["meta"]["simple_hints"] = bool(self.simple_hints)
         cfg["meta"]["coke_mode"] = self.meta_vars["coke_mode"].get()
         for k in ("total_metallic_kg", "charge_rate_hr", "pci_rate_kg_thm", "total_met_coke_kg"):
             cfg["meta"][k] = eng.safe_float(self.meta_vars[k].get(), eng.DEFAULT_DATA["meta"][k])
@@ -1132,8 +1934,6 @@ class BFMasterKivyApp(App):
         for k in cfg["params"]:
             if k == "cas_adj":
                 cfg["params"][k] = bool(self.param_vars[k].get())
-            elif k == "belly_dens_mode":
-                cfg["params"][k] = self.param_vars[k].get().strip() or "Density 1"
             else:
                 cfg["params"][k] = eng.safe_float(self.param_vars[k].get(), eng.DEFAULT_DATA["params"][k])
 
@@ -1209,6 +2009,12 @@ class BFMasterKivyApp(App):
             self._refresh_coke_mode_ui()
         if hasattr(self, "_on_bunker_mode_change"):
             self._on_bunker_mode_change(trigger_recalc=False)
+        loaded_hints = bool(data.get("meta", {}).get("simple_hints", True))
+        if hasattr(self, "_apply_simple_hints"):
+            self._apply_simple_hints(loaded_hints, announce=False)
+        loaded_mode = data.get("meta", {}).get("ui_mode", self.ui_mode)
+        if loaded_mode in eng.UI_MODES and hasattr(self, "_apply_ui_mode"):
+            self._apply_ui_mode(loaded_mode, announce=False, close_menu=True)
 
     # ------------------------------------------------------------------
     # Live Debounced Engine Recalculation & Persistence Actions
@@ -1251,7 +2057,7 @@ class BFMasterKivyApp(App):
         self._set_kpi("health", f"{health['score']}", health["color_state"])
 
         h_bg = {"ok": eng.C_GREEN, "warn": eng.C_AMBER, "err": eng.C_RED}.get(health["color_state"], eng.C_SLATE)
-        self.hdr_health_btn.set_style(bg_hex=h_bg, text=f"Health: {health['score']}")
+        self.hdr_health_btn.set_style(bg_hex=h_bg, text=f"H: {health['score']}")
 
     def recalculate_all(self):
         cfg = self._collect_state()
@@ -1328,22 +2134,74 @@ class BFMasterKivyApp(App):
         wrap = BgBox(orientation="vertical", bg_hex=eng.C_BG)
         screen.add_widget(wrap)
 
-        # Fixed 2x3 Quick-Jump Navigation Bar
+        # Fixed Quick-Jump Ribbon
         jbar = BgGrid(
             cols=3,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
             height=dp(68),
-            padding=(dp(3), dp(3)),
-            spacing=dp(3),
+            padding=(dp(4), dp(3)),
+            spacing=dp(4),
         )
         wrap.add_widget(jbar)
 
+        self._t1_jbar = jbar
         self.tab1_scroll, parent = make_scroll_container()
+        self._t1_parent = parent
         wrap.add_widget(self.tab1_scroll)
 
+        # 0. Live Smart Furnace Coach Card (Shows plain-English next step + 1-tap fix!)
+        c_coach = Card(
+            "FURNACE COACH — WHAT TO DO NEXT",
+            header_bg="#0F766E",
+            help_cb=self._show_quick_start_tour,
+        )
+        self._t1_coach_card = c_coach
+        self._coach_badge = BadgeLabel("READY", bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG, width_dp=92)
+        c_coach.header.add_widget(self._coach_badge)
+        parent.add_widget(c_coach)
+
+        # 4-Step Progress Strip
+        st_row = GridLayout(cols=4, size_hint_y=None, height=dp(26), spacing=dp(4))
+        self._coach_step_lbls = []
+        for s_txt in ("1.Mix", "2.Grades", "3.Slag", "4.Blast"):
+            sl = WrapLabel(
+                s_txt, fg_hex=eng.C_OK_FG, bg_hex=eng.C_OK_BG,
+                font_sp=9.5, bold=True, halign="center", pad_x=2, pad_y=2, min_h=24, radius_dp=10,
+            )
+            st_row.add_widget(sl)
+            self._coach_step_lbls.append(sl)
+        c_coach.body.add_widget(st_row)
+
+        self._coach_headline = WrapLabel(
+            "Checking your furnace numbers...",
+            fg_hex=eng.C_NAVY, font_sp=11.5, bold=True, pad_x=2, pad_y=2, min_h=22,
+        )
+        c_coach.body.add_widget(self._coach_headline)
+
+        self._coach_detail = WrapLabel(
+            "Yellow boxes are editable. Tap any top KPI box to learn what it means.",
+            fg_hex=eng.C_MUTED, font_sp=10.3, pad_x=2, pad_y=1, min_h=22,
+        )
+        c_coach.body.add_widget(self._coach_detail)
+
+        self._coach_action_btn = FlatButton(
+            "EXPORT 1-PAGE BURDEN PDF",
+            bg_hex=eng.C_GREEN,
+            font_sp=11.0,
+            height_dp=38,
+            on_press_cb=self._run_coach_action,
+        )
+        c_coach.body.add_widget(self._coach_action_btn)
+
         # 1. Charge Setup, PCI (kg/tHM) & Hot Metal Targets
-        c_setup = Card("1. CHARGE SETUP, PCI (kg/tHM) & HM TARGETS")
+        c_setup = Card(
+            "STEP 1: CHARGE SETUP, PCI & HM TARGETS",
+            help_cb=lambda: self._show_card_help("t1_setup"),
+            hint_text="Type how much metal & coal goes into one batch. Yellow = edit, White = auto!",
+        )
+        self._hint_cards.append(c_setup)
         self.jump_targets["setup"] = c_setup
         parent.add_widget(c_setup)
 
@@ -1391,7 +2249,12 @@ class BFMasterKivyApp(App):
         c_setup.body.add_widget(pci_bar)
 
         # 2. Metallic Burden Mix (%)
-        c_mix = Card("2. METALLIC BURDEN MIX (%)")
+        c_mix = Card(
+            "STEP 2: METAL MIX % (MUST EQUAL 100%)",
+            help_cb=lambda: self._show_card_help("t1_mix"),
+            hint_text="Split your metallic charge across Sinter, Ore & Pellet so the badge stays Green (100%).",
+        )
+        self._hint_cards.append(c_mix)
         self.mix_badge = BadgeLabel("100.0%", bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG, width_dp=68)
         c_mix.header.add_widget(self.mix_badge)
         parent.add_widget(c_mix)
@@ -1423,7 +2286,12 @@ class BFMasterKivyApp(App):
         )
 
         # 3. 3-Type Sub-Blends (Sinter / Iron Ore / Pellet)
-        c_blends = Card("3. 3-TYPE SUB-BLENDS (SINTER / ORE / PELLET)")
+        c_blends = Card(
+            "STEP 3: PICK STOCKPILE GRADES (3 TYPES)",
+            help_cb=lambda: self._show_card_help("t1_blends"),
+            hint_text="Using only 1 stockpile? Leave Grade-1 at 100% and others at 0%.",
+        )
+        self._hint_cards.append(c_blends)
         self.jump_targets["blends"] = c_blends
         parent.add_widget(c_blends)
 
@@ -1489,7 +2357,12 @@ class BFMasterKivyApp(App):
         )
 
         # 4. Met Coke (3x), Fluxes, Nut Coke & Auto-Linked PCI
-        c_ck = Card("4. COKE (3x), FLUX & NUT COKE (PCI AUTO)")
+        c_ck = Card(
+            "STEP 4: COKE & FLUX WEIGHTS (kg/ch)",
+            help_cb=lambda: self._show_card_help("t1_coke"),
+            hint_text="Enter coke & flux kg per batch. Not sure about flux? Use Auto Flux Helper below!",
+        )
+        self._hint_cards.append(c_ck)
         self.jump_targets["coke_flux"] = c_ck
         self.sub_badges["Met Coke"] = BadgeLabel("5,950 kg", bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG, width_dp=92)
         c_ck.header.add_widget(self.sub_badges["Met Coke"])
@@ -1591,13 +2464,14 @@ class BFMasterKivyApp(App):
         self._refresh_coke_mode_ui()
 
         # 5. Live Result Cards
-        self.jump_targets["results"] = self._build_result_card(parent, "LIVE RESULT: HOT METAL", [
+        c_hm = self._build_result_card(parent, "LIVE RESULT: HOT METAL", [
             ("HM / Charge (kg | t)", "hm_kg_t"),
             ("Net Metallic Yield",   "net_yield"),
             ("HM Fe / Mn / P (%)",   "hm_comp"),
             ("Si / Mn / P / S (kg)", "hm_kgs"),
         ])
-        self._build_result_card(parent, "LIVE RESULT: SLAG & BASICITY", [
+        self.jump_targets["results"] = c_hm
+        c_slag = self._build_result_card(parent, "LIVE RESULT: SLAG & BASICITY", [
             ("Slag / Chrg | Vol",     "slag_wt_vol"),
             ("CaO / MgO (%)",         "slag_cm"),
             ("SiO2 / Al2O3 (%)",      "slag_sa"),
@@ -1606,7 +2480,7 @@ class BFMasterKivyApp(App):
             ("Al2O3/SiO2 | MgO/Al",   "slag_ratios"),
             ("Partition Ratio Ls",    "slag_ls"),
         ])
-        self._build_result_card(parent, "LIVE RESULT: FUEL, CARBON & LOADS", [
+        c_fuel = self._build_result_card(parent, "LIVE RESULT: FUEL, CARBON & LOADS", [
             ("Met / Nut Coke (Dry)", "cokes_dry"),
             ("Total Coke / PCI Dry", "totcoke_pci"),
             ("Fuel / Carbon Rate",   "fuel_carb"),
@@ -1616,7 +2490,7 @@ class BFMasterKivyApp(App):
             ("Alkali / S / Moist",   "loads"),
             ("Total Wet Cons.",      "wet_cons"),
         ])
-        self.jump_targets["pci"] = self._build_result_card(parent, "LIVE RESULT: PCI INJECTION (ALL CALCULATIONS)", [
+        c_pci = self._build_result_card(parent, "LIVE RESULT: PCI INJECTION (ALL CALCULATIONS)", [
             ("Wet Inj (kg/hr | t/hr)",  "pci_wet_hr"),
             ("Dry Inj (kg/hr | t/hr)",  "pci_dry_hr"),
             ("Wet / Dry (kg/charge)",   "pci_kg_ch"),
@@ -1631,7 +2505,8 @@ class BFMasterKivyApp(App):
             ("Share: Fuel / C / S (%)", "pci_shares"),
             ("Per Tuyere (kg/h | /m)",  "pci_tuy"),
         ])
-        self._build_result_card(parent, "LIVE RESULT: GEOMETRY & OUTPUT", [
+        self.jump_targets["pci"] = c_pci
+        c_geom = self._build_result_card(parent, "LIVE RESULT: GEOMETRY & OUTPUT", [
             ("Vol (M / C / Tot)",     "vols"),
             ("Throat (M/C/T mm)",     "thr_layers"),
             ("Belly (M/C/T mm)",      "bel_layers"),
@@ -1640,7 +2515,13 @@ class BFMasterKivyApp(App):
         ])
 
         # 6. Flux Auto-Advisor (Exact 2x2 B2 & MgO Solver)
-        c_fa = Card("FLUX AUTO-ADVISOR (2x2 B2 & MgO SOLVER)")
+        c_fa = Card(
+            "AUTO FLUX HELPER (MAGIC SLAG BALANCE)",
+            header_bg=eng.C_BLUE,
+            help_cb=lambda: self._show_card_help("t1_flux"),
+            hint_text="Pick your target Slag B2 & MgO%, then tap AUTO-FIX FLUX to balance slag automatically!",
+        )
+        self._hint_cards.append(c_fa)
         self.jump_targets["flux_adv"] = c_fa
         parent.add_widget(c_fa)
 
@@ -1704,24 +2585,74 @@ class BFMasterKivyApp(App):
         )
         c_lnk.body.add_widget(lnk_btns)
 
-        # Populate Quick-Jump 2x3 buttons
-        jumps = [
-            ("Charge",    "setup"),     ("Blends",   "blends"), ("Coke/Flux", "coke_flux"),
-            ("Results",   "results"),   ("PCI Calc", "pci"),    ("Flux/Link", "flux_adv"),
+        self._t1_card_items = [
+            (c_coach,  "coach"),
+            (c_setup,  "basic"),
+            (c_mix,    "basic"),
+            (c_blends, "basic"),
+            (c_ck,     "basic"),
+            (c_hm,     "basic"),
+            (c_slag,   "basic"),
+            (c_fuel,   "basic"),
+            (c_pci,    "pro"),
+            (c_geom,   "basic"),
+            (c_fa,     "basic"),
+            (c_lnk,    "pro"),
         ]
-        for lbl, tkey in jumps:
-            jbar.add_widget(
-                FlatButton(
-                    lbl,
-                    bg_hex=eng.C_SLATE,
-                    font_sp=10.5,
-                    height_dp=29,
-                    on_press_cb=lambda k=tkey: scroll_to_widget(self.tab1_scroll, self.jump_targets.get(k)),
-                )
+
+        # Populate Tiered Quick-Jump Buttons
+        jumps = [
+            ("Charge",    "setup",     "basic"),
+            ("Blends",    "blends",    "basic"),
+            ("Coke/Flux", "coke_flux", "basic"),
+            ("Results",   "results",   "basic"),
+            ("PCI Calc",  "pci",       "pro"),
+            ("Flux",      "flux_adv",  "basic"),
+        ]
+        self._t1_jbar_items = []
+        for lbl, tkey, req_tier in jumps:
+            jb = FlatButton(
+                lbl,
+                bg_hex=eng.C_JUMP_BTN,
+                fg_hex="#FFFFFF",
+                font_sp=10.2,
+                height_dp=29,
+                on_press_cb=lambda k=tkey: scroll_to_widget(self.tab1_scroll, self.jump_targets.get(k)),
             )
+            jbar.add_widget(jb)
+            self._t1_jbar_items.append((jb, req_tier))
+
+    def _rebuild_tab1_cards(self, mode=None):
+        if not hasattr(self, "_t1_parent") or not hasattr(self, "_t1_card_items"):
+            return
+        m = mode or self.ui_mode
+        self._t1_parent.clear_widgets()
+        for w, req_tier in self._t1_card_items:
+            if req_tier == "coach":
+                if self.simple_hints:
+                    self._t1_parent.add_widget(w)
+            elif self._tier_allows(req_tier, m):
+                self._t1_parent.add_widget(w)
+
+    def _run_coach_action(self):
+        aid = self._coach_action_id
+        if aid == "norm_mix":
+            self.normalize_metallic_mix()
+        elif aid == "norm_sub":
+            self.normalize_sub_blends()
+        elif aid == "fix_flux":
+            self.apply_flux_recommendation()
+        elif aid == "goto_blast":
+            self._switch_tab("ops52")
+        elif aid == "goto_blt":
+            self._switch_tab("blt")
+        elif aid == "goto_advisor":
+            self._jump_to_advisor()
+        elif aid == "export_pdf":
+            self.on_export_burden_pdf()
 
     def _build_result_card(self, parent, title, rows):
-        card = Card(title)
+        card = Card(title, header_bg=eng.C_RES_HDR)
         parent.add_widget(card)
         for idx, (lbl, key) in enumerate(rows):
             bg = eng.C_CARD if idx % 2 == 0 else eng.C_ZEBRA
@@ -1827,9 +2758,31 @@ class BFMasterKivyApp(App):
         )
 
     def _update_tab1_ui(self, cfg, r, bf52_res, blt_data=None):
-        """Push live Burden, PCI, Flux Advisor & read-only Ops52/BLT values to Tab 1."""
+        """Push live Smart Coach, Burden, PCI, Flux Advisor & read-only Ops52/BLT values to Tab 1."""
         p = cfg["params"]
         pc = r["pci"]
+
+        # 0. Update Live Smart Furnace Coach Card
+        if hasattr(self, "_coach_headline") and self._last_health is not None:
+            coach = eng.build_smart_coach(cfg, r, bf52_res, self._last_health, blt_data=blt_data, ui_mode=self.ui_mode)
+            self._coach_action_id = coach["action_id"]
+            st = coach["status"]
+            c_hdr, b_bg, b_fg, btn_bg = {
+                "ok":   ("#0F766E", eng.C_OK_BG,   eng.C_OK_FG,   eng.C_GREEN),
+                "warn": ("#B45309", eng.C_WARN_BG, eng.C_WARN_FG, eng.C_AMBER),
+                "err":  ("#B91C1C", eng.C_ERR_BG,  eng.C_ERR_FG,  eng.C_RED),
+            }.get(st, ("#0F766E", eng.C_OK_BG, eng.C_OK_FG, eng.C_BLUE))
+            self._t1_coach_card.header.set_bg(c_hdr)
+            self._coach_badge.set_badge(coach["badge"], b_bg, b_fg)
+            self._coach_headline.text = coach["headline"]
+            self._coach_detail.text = coach["detail"]
+            self._coach_action_btn.set_style(bg_hex=btn_bg, text=coach["action_label"])
+            for sl, (ok_flag, s_name) in zip(self._coach_step_lbls, coach["steps"]):
+                sl.text = f"OK {s_name}" if ok_flag else f"! {s_name}"
+                sl.set_colors(
+                    fg_hex=eng.C_OK_FG if ok_flag else eng.C_ERR_FG,
+                    bg_hex=eng.C_OK_BG if ok_flag else eng.C_ERR_BG,
+                )
 
         self.pci_ch_badge.text = f"{pc['wet_kg_hr']:,.0f} kg/h | {pc['wet_kg_ch']:,.0f} kg/ch"
         self.pci_auto_lbl.text = f"{pc['wet_kg_ch']:,.1f}w | {pc['dry_kg_ch']:,.1f}d kg/ch"
@@ -1998,6 +2951,7 @@ class BFMasterKivyApp(App):
     # ==========================================================================
     def _build_tab2(self, screen):
         self.tab2_scroll, parent = make_scroll_container()
+        self._t2_parent = parent
         screen.add_widget(self.tab2_scroll)
 
         self.rm_cat_btns = {}
@@ -2014,7 +2968,12 @@ class BFMasterKivyApp(App):
         self._rm_ox_sum_badge = None
 
         # 1. Material Group Selector (3x Editable Grades + Other RM)
-        c_nav = Card("1. SELECT MATERIAL GROUP (3-TYPE ANALYSIS)")
+        c_nav = Card(
+            "1. PICK A MATERIAL TO EDIT ITS RECIPE",
+            help_cb=lambda: self._show_card_help("t2_rm"),
+            hint_text=eng.TAB_SIMPLE_GUIDES["rm3x"],
+        )
+        self._hint_cards.append(c_nav)
         parent.add_widget(c_nav)
 
         row1 = GridLayout(cols=3, size_hint_y=None, height=dp(34), spacing=dp(4))
@@ -2024,7 +2983,7 @@ class BFMasterKivyApp(App):
             ("Pellet",   "Pellet (3x)"),
         ):
             btn = FlatButton(
-                label, bg_hex=eng.C_ACCENT, fg_hex=eng.C_NAVY, font_sp=11, height_dp=34,
+                label, bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD, font_sp=11, height_dp=34,
                 on_press_cb=lambda cn=cname: self._show_rm_editor(cn),
             )
             row1.add_widget(btn)
@@ -2037,7 +2996,7 @@ class BFMasterKivyApp(App):
             ("Other",    "Other RM (7)"),
         ):
             btn = FlatButton(
-                label, bg_hex=eng.C_ACCENT, fg_hex=eng.C_NAVY, font_sp=11, height_dp=34,
+                label, bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD, font_sp=11, height_dp=34,
                 on_press_cb=lambda cn=cname: self._show_rm_editor(cn),
             )
             row2.add_widget(btn)
@@ -2101,6 +3060,11 @@ class BFMasterKivyApp(App):
             )
         )
         c_as.body.add_widget(ox_row)
+        self._t2_card_items = [
+            (c_nav,               "basic"),
+            (self.rm_editor_host, "basic"),
+            (c_as,                "expert"),
+        ]
 
     def _unbind_rm_list(self, bind_list):
         for var_obj, widget in bind_list:
@@ -2128,7 +3092,7 @@ class BFMasterKivyApp(App):
         src_id = items[0]["id"]
         copy_fields = (
             "moist", "ash", "fc", "fe", "cao", "mgo", "sio2",
-            "al2o3", "mn", "p", "s", "alk", "d1", "d2", "in_burden",
+            "al2o3", "mn", "p", "s", "alk", "d1", "in_burden",
         )
         self._updating = True
         for tgt in items[1:]:
@@ -2169,8 +3133,9 @@ class BFMasterKivyApp(App):
         for cn, btn in self.rm_cat_btns.items():
             is_sel = (cn == cat_name)
             btn.set_style(
-                bg_hex=eng.C_NAVY if is_sel else eng.C_ACCENT,
+                bg_hex=eng.C_BLUE if is_sel else eng.C_PILL_BG,
                 fg_hex="#FFFFFF" if is_sel else eng.C_NAVY,
+                border_hex="#1E40AF" if is_sel else eng.C_PILL_BD,
             )
 
         self._unbind_rm_list(self._rm_active_bindings)
@@ -2196,8 +3161,7 @@ class BFMasterKivyApp(App):
             ("P%",        "p"),
             ("S%",        "s"),
             ("Alk%",      "alk"),
-            ("Dens 1",    "d1"),
-            ("Dens 2",    "d2"),
+            ("Bulk Dens", "d1"),
             ("Brdn(1/0)", "in_burden"),
         ]
 
@@ -2337,7 +3301,7 @@ class BFMasterKivyApp(App):
             )
             c_sel.body.add_widget(self._rm_other_live_lbl)
 
-            c_ed = Card("CHEMICAL ANALYSIS & BULK DENSITIES (DRY BASIS)")
+            c_ed = Card("CHEMICAL ANALYSIS & BULK DENSITY (DRY BASIS)")
             self.rm_editor_host.add_widget(c_ed)
 
             g_ed = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
@@ -2403,8 +3367,7 @@ class BFMasterKivyApp(App):
                     ("SiO2%",     "sio2"),    ("Al2O3%",    "al2o3"),
                     ("Mn%",       "mn"),      ("P%",        "p"),
                     ("S%",        "s"),       ("Alk%",      "alk"),
-                    ("Dens 1",    "d1"),      ("Dens 2",    "d2"),
-                    ("Brdn(1/0)", "in_burden"),
+                    ("Bulk Dens", "d1"),      ("Brdn(1/0)", "in_burden"),
                 ]
                 new_map = {}
                 for flbl, fkey in fields:
@@ -2507,45 +3470,54 @@ class BFMasterKivyApp(App):
         self._ops_bridge_lbl = None
         self._ops_toggle_btn = None
 
-        # Fixed Quick-Jump & Section Fold Toolbar
+        # Fixed Quick-Jump & Section Fold Ribbon
         nav_row = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
             height=dp(36),
-            padding=(dp(3), dp(3)),
-            spacing=dp(3),
+            padding=(dp(4), dp(3)),
+            spacing=dp(4),
         )
-        nav_row.add_widget(
-            FlatButton(
-                "Blast/Gas", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("blast")),
-            )
+        self._t3_nav_row = nav_row
+        b_t3_bl = FlatButton(
+            "Blast/Gas", bg_hex=eng.C_JUMP_BTN, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("blast")),
         )
-        nav_row.add_widget(
-            FlatButton(
-                "ABP (15)", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("abp")),
-            )
+        b_t3_abp = FlatButton(
+            "ABP (15)", bg_hex=eng.C_JUMP_BTN, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("abp")),
         )
-        nav_row.add_widget(
-            FlatButton(
-                "52 Results", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("results")),
-            )
+        b_t3_res = FlatButton(
+            "Results", bg_hex=eng.C_JUMP_BTN, font_sp=10.5, height_dp=30,
+            on_press_cb=lambda: scroll_to_widget(self.tab3_scroll, self._tab3_jumps.get("results")),
         )
         self._ops_toggle_btn = FlatButton(
             "Fold All", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
             on_press_cb=self._toggle_all_bf52_cards,
         )
-        nav_row.add_widget(self._ops_toggle_btn)
+        self._t3_nav_items = [
+            (b_t3_bl,              "basic"),
+            (b_t3_abp,             "pro"),
+            (b_t3_res,             "basic"),
+            (self._ops_toggle_btn, "basic"),
+        ]
+        for w, _ in self._t3_nav_items:
+            nav_row.add_widget(w)
         wrap.add_widget(nav_row)
 
         self.tab3_scroll, parent = make_scroll_container()
+        self._t3_parent = parent
         wrap.add_widget(self.tab3_scroll)
 
         # 1. Unified Blast, Pressure & Top Gas Inputs (Single Source of Truth)
-        c_bl = Card("1. UNIFIED BLAST, PRESSURE & TOP GAS (SHARED)")
+        c_bl = Card(
+            "1. HOT AIR (BLAST) & TOP GAS INPUTS",
+            help_cb=lambda: self._show_card_help("t3_blast"),
+            hint_text=eng.TAB_SIMPLE_GUIDES["ops52"],
+        )
+        self._hint_cards.append(c_bl)
         self._tab3_jumps["blast"] = c_bl
         self._ops_n2_badge = BadgeLabel(
             "N2: --", bg_hex=eng.C_OK_BG, fg_hex=eng.C_OK_FG, width_dp=72
@@ -2584,24 +3556,14 @@ class BFMasterKivyApp(App):
         c_bl.body.add_widget(self._ops_bridge_lbl)
 
         lnk_row = GridLayout(cols=3, size_hint_y=None, height=dp(34), spacing=dp(4))
-        lnk_row.add_widget(
-            FlatButton(
-                "RIST CHART", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
-                on_press_cb=lambda: self._open_chart_from_tab3(10),
-            )
-        )
-        lnk_row.add_widget(
-            FlatButton(
-                "ABP CHART", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=34,
-                on_press_cb=lambda: self._open_chart_from_tab3(11),
-            )
-        )
-        lnk_row.add_widget(
-            FlatButton(
-                "ASSAYS (TAB 2)", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=34,
-                on_press_cb=lambda: self._switch_tab("rm3x"),
-            )
-        )
+        self._t3_lnk_row = lnk_row
+        self._t3_lnk_items = [
+            (FlatButton("RIST CHART",     bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34, on_press_cb=lambda: self._open_chart_from_tab3(10)), "expert"),
+            (FlatButton("ABP CHART",      bg_hex=eng.C_BLUE,   font_sp=10.5, height_dp=34, on_press_cb=lambda: self._open_chart_from_tab3(11)), "pro"),
+            (FlatButton("RM 3x (TAB 2)",  bg_hex=eng.C_SLATE,  font_sp=10.5, height_dp=34, on_press_cb=lambda: self._switch_tab("rm3x")),       "basic"),
+        ]
+        for w, _ in self._t3_lnk_items:
+            lnk_row.add_widget(w)
         c_bl.body.add_widget(lnk_row)
 
         # 2. Above-Burden Probe (ABP) Thermocouple Grid (2P + 1C + 12M)
@@ -2689,12 +3651,11 @@ class BFMasterKivyApp(App):
             orientation="horizontal", bg_hex=eng.C_NAVY,
             size_hint_y=None, height=dp(30), padding=(dp(7), dp(3)),
         )
-        res_hdr.add_widget(
-            WrapLabel(
-                "3. LIVE 52 PROCESS, HEARTH & O2 BALANCE RESULTS",
-                fg_hex="#FFFFFF", font_sp=11.5, bold=True, pad_x=2, pad_y=1, min_h=24,
-            )
+        self._t3_res_title = WrapLabel(
+            "3. LIVE 52 PROCESS, HEARTH & O2 BALANCE RESULTS",
+            fg_hex="#FFFFFF", font_sp=11.5, bold=True, pad_x=2, pad_y=1, min_h=24,
         )
+        res_hdr.add_widget(self._t3_res_title)
         self._tab3_jumps["results"] = res_hdr
         parent.add_widget(res_hdr)
 
@@ -2703,7 +3664,7 @@ class BFMasterKivyApp(App):
         self.bf52_unit_lbls = {}
 
         for sec_idx, (sec_title, items) in enumerate(eng.BF52_RESULT_SECTIONS):
-            accent = eng.C_SLATE if sec_idx % 2 == 0 else "#1E4B52"
+            accent = eng.C_SLATE if sec_idx % 2 == 0 else eng.C_RES_HDR
             cc = CollapsibleCard(sec_title, expanded=True, accent=accent)
             parent.add_widget(cc)
             self.bf52_cards.append(cc)
@@ -2748,6 +3709,13 @@ class BFMasterKivyApp(App):
                 self.bf52_unit_lbls[key] = ul
 
             cc.body.add_widget(grid)
+
+        sec_tiers = ("basic", "pro", "expert", "basic", "pro", "expert", "basic")
+        self._t3_parent_items = [
+            (c_bl,    "basic"),
+            (c_abp,   "pro"),
+            (res_hdr, "basic"),
+        ] + [(cc, sec_tiers[i]) for i, cc in enumerate(self.bf52_cards)]
 
     def _open_chart_from_tab3(self, chart_idx):
         """Switch directly to Tab 5 and render Rist (8) or ABP (9) chart."""
@@ -2923,46 +3891,38 @@ class BFMasterKivyApp(App):
         self._blt_ab_delta_lbl = None
         self._tab4_jumps = {}
 
-        # 0. Fixed Action & Quick-Jump Bar
+        # 0. Fixed Action & Quick-Jump Ribbon
         top_row = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
             height=dp(36),
-            padding=(dp(3), dp(3)),
-            spacing=dp(3),
+            padding=(dp(4), dp(3)),
+            spacing=dp(4),
         )
-        top_row.add_widget(
-            FlatButton(
-                "RUN BLT", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False),
-            )
-        )
-        top_row.add_widget(
-            FlatButton(
-                "CHARTS 1-10", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
-                on_press_cb=self._open_blt_charts_tab,
-            )
-        )
-        top_row.add_widget(
-            FlatButton(
-                "HOPPER", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: scroll_to_widget(self.tab4_scroll, self._tab4_jumps.get("hopper")),
-            )
-        )
-        top_row.add_widget(
-            FlatButton(
-                "PRESETS", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=30,
-                on_press_cb=lambda: scroll_to_widget(self.tab4_scroll, self._tab4_jumps.get("presets")),
-            )
-        )
+        self._t4_top_row = top_row
+        self._t4_top_items = [
+            (FlatButton("RUN BLT", bg_hex=eng.C_GREEN,  font_sp=10.5, height_dp=30, on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False)), "pro"),
+            (FlatButton("CHARTS",  bg_hex=eng.C_BLUE,   font_sp=10.5, height_dp=30, on_press_cb=self._open_blt_charts_tab),                                 "pro"),
+            (FlatButton("HOPPER",  bg_hex=eng.C_SLATE,  font_sp=10.5, height_dp=30, on_press_cb=lambda: scroll_to_widget(self.tab4_scroll, self._tab4_jumps.get("hopper"))), "pro"),
+            (FlatButton("PRESETS", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=30, on_press_cb=lambda: scroll_to_widget(self.tab4_scroll, self._tab4_jumps.get("presets"))), "expert"),
+        ]
+        for w, _ in self._t4_top_items:
+            top_row.add_widget(w)
         wrap.add_widget(top_row)
 
         self.tab4_scroll, parent = make_scroll_container()
+        self._t4_parent = parent
         wrap.add_widget(self.tab4_scroll)
 
         # 1. Unified Read-Only Auto-Linked Inputs Strip (Zero Duplicate Entry)
-        c_br = Card("1. LINKED FURNACE, BLAST & CHARGE INPUTS (AUTO)")
+        c_br = Card(
+            "1. AUTO-LINKED FURNACE & CHARGE DATA",
+            help_cb=lambda: self._show_card_help("t4_blt"),
+            hint_text=eng.TAB_SIMPLE_GUIDES["blt"],
+        )
+        self._hint_cards.append(c_br)
         self._tab4_jumps["bridge"] = c_br
         self._blt_status_badge = BadgeLabel(
             "Pending", bg_hex=eng.C_WARN_BG, fg_hex=eng.C_WARN_FG, width_dp=84
@@ -3194,13 +4154,12 @@ class BFMasterKivyApp(App):
         )
         c_res.body.add_widget(self._blt_ab_delta_lbl)
 
-        c_res.body.add_widget(
-            FlatButton(
-                "APPLY ASC TRIM TO OUTER FERROUS RING",
-                bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
-                on_press_cb=self._apply_asc_trim_to_outer_ring,
-            )
+        btn_asc_trim = FlatButton(
+            "APPLY ASC TRIM TO OUTER FERROUS RING",
+            bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=34,
+            on_press_cb=self._apply_asc_trim_to_outer_ring,
         )
+        c_res.body.add_widget(btn_asc_trim)
 
         self._blt_rings_txt = WrapLabel(
             "Ring landings will appear after BLT run.",
@@ -3208,6 +4167,14 @@ class BFMasterKivyApp(App):
             font_sp=10, pad_x=5, pad_y=4, min_h=44, monospace=True,
         )
         c_res.body.add_widget(self._blt_rings_txt)
+        self._t4_res_body = c_res.body
+        self._t4_res_body_items = [
+            (self._blt_summary_lbl,  "pro"),
+            (z_tbl,                  "pro"),
+            (self._blt_ab_delta_lbl, "expert"),
+            (btn_asc_trim,           "pro"),
+            (self._blt_rings_txt,    "pro"),
+        ]
 
         # 5. Named BLT Presets & A/B Baseline Overlay
         c_pre = Card("5. BLT PRESETS & A/B COMPARE (FOR CHARTS 4-7)")
@@ -3261,6 +4228,13 @@ class BFMasterKivyApp(App):
         )
         c_pre.body.add_widget(self._blt_cmp_lbl)
 
+        self._t4_parent_items = [
+            (c_br,  "pro"),
+            (c_ch,  "pro"),
+            (c_hop, "pro"),
+            (c_res, "pro"),
+            (c_pre, "expert"),
+        ]
         self._refresh_blt_preset_list()
         self._on_bunker_mode_change(trigger_recalc=False)
 
@@ -3944,27 +4918,31 @@ class BFMasterKivyApp(App):
         self.chart_img = None
         self.lbl_chart_title = None
 
-        # Sub-Tab Bar (15 Charts | Advisor | What-If | Report)
+        # Sub-Tab Ribbon (Crisp White Ribbon + Outlined Pills + Cobalt Active State)
         sub_bar = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
-            height=dp(34),
-            padding=(dp(2), dp(2)),
-            spacing=dp(2),
+            height=dp(36),
+            padding=(dp(3), dp(3)),
+            spacing=dp(3),
         )
-        for sid, title in (
-            ("charts",  "15 Charts"),
-            ("advisor", "Advisor"),
-            ("whatif",  "What-If"),
-            ("report",  "Report"),
+        self._t5_sub_bar = sub_bar
+        self._t5_sub_items = []
+        for sid, title, req_tier in (
+            ("charts",  "15 Charts", "basic"),
+            ("advisor", "Advisor",   "pro"),
+            ("whatif",  "What-If",   "pro"),
+            ("report",  "Report",    "basic"),
         ):
             btn = FlatButton(
-                title, bg_hex="#DCE6F1", fg_hex=eng.C_NAVY, font_sp=10.5, height_dp=30,
+                title, bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD, font_sp=10.5, height_dp=30,
                 on_press_cb=lambda k=sid: self._select_tab5_subtab(k),
             )
             sub_bar.add_widget(btn)
             self._tab5_sub_btns[sid] = btn
+            self._t5_sub_items.append((btn, req_tier))
         wrap.add_widget(sub_bar)
 
         self.tab5_sm = ScreenManager(transition=NoTransition())
@@ -3983,13 +4961,15 @@ class BFMasterKivyApp(App):
         self._select_tab5_subtab("charts", render_now=False)
 
     def _select_tab5_subtab(self, sub_id, render_now=True):
+        if sub_id not in eng.UI_MODE_META[self.ui_mode]["tab5_subs"]:
+            sub_id = "charts"
         self._tab5_active = sub_id
         self.tab5_sm.current = sub_id
         for sid, btn in self._tab5_sub_btns.items():
             if sid == sub_id:
-                btn.set_style(bg_hex=eng.C_SLATE, fg_hex="#FFFFFF")
+                btn.set_style(bg_hex=eng.C_BLUE, fg_hex="#FFFFFF", border_hex="#1E40AF")
             else:
-                btn.set_style(bg_hex="#DCE6F1", fg_hex=eng.C_NAVY)
+                btn.set_style(bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD)
 
         if not render_now:
             return
@@ -4014,22 +4994,23 @@ class BFMasterKivyApp(App):
     def _build_tab5_charts(self, screen):
         box = BgBox(orientation="vertical", bg_hex=eng.C_BG, padding=(dp(3), dp(3)), spacing=dp(3))
         screen.add_widget(box)
+        self._add_tab_guide_strip(box, "charts")
 
-        # Prev / Title / Next header bar
+        # Prev / Title / Next Ribbon (Soft Cobalt Banner + Crisp Border)
         nav1 = BgBox(
-            orientation="horizontal", bg_hex="#DCE6F1",
-            size_hint_y=None, height=dp(34), padding=(dp(3), dp(2)), spacing=dp(4),
+            orientation="horizontal", bg_hex="#DBEAFE", border_hex="#60A5FA", radius_dp=8,
+            size_hint_y=None, height=dp(36), padding=(dp(3), dp(3)), spacing=dp(4),
         )
         nav1.add_widget(
             FlatButton(
-                "<", bg_hex=eng.C_SLATE, font_sp=13, height_dp=30,
+                "<", bg_hex=eng.C_BLUE, font_sp=13, height_dp=30,
                 size_hint_x=None, width=dp(42),
                 on_press_cb=lambda: self.switch_chart(-1),
             )
         )
         self.lbl_chart_title = Label(
             text=eng.CHART_NAMES[0],
-            color=rgba(eng.C_NAVY),
+            color=rgba("#1E3A8A"),
             font_size=sp(11.5),
             bold=True,
             halign="center",
@@ -4039,36 +5020,37 @@ class BFMasterKivyApp(App):
         nav1.add_widget(self.lbl_chart_title)
         nav1.add_widget(
             FlatButton(
-                ">", bg_hex=eng.C_SLATE, font_sp=13, height_dp=30,
+                ">", bg_hex=eng.C_BLUE, font_sp=13, height_dp=30,
                 size_hint_x=None, width=dp(42),
                 on_press_cb=lambda: self.switch_chart(1),
             )
         )
         box.add_widget(nav1)
 
-        # Compact 3 x 5 selector grid (10 BLT Physics + 5 Process & Trend Charts)
+        # Dynamic Chart Selector Grid (2 in Basic, 9 in Pro, 15 in Expert)
         nav2 = GridLayout(
             cols=5, size_hint_y=None, height=dp(88), spacing=dp(2)
         )
+        self._t5_chart_grid = nav2
         self.chart_buttons = []
         for i, short_lbl in enumerate(eng.CHART_SHORT):
             is_blt = i < eng.BLT_CHART_COUNT
-            base_bg = "#DCE6F1" if is_blt else "#EDE9FE"
-            base_fg = eng.C_NAVY if is_blt else eng.C_PURPLE
+            base_bg = "#E0F2FE" if is_blt else "#F3E8FF"
+            base_fg = "#0C4A6E" if is_blt else "#5B21B6"
+            base_bd = "#7DD3FC" if is_blt else "#C4B5FD"
             btn = FlatButton(
-                short_lbl, bg_hex=base_bg, fg_hex=base_fg, font_sp=9.5, height_dp=28,
+                short_lbl, bg_hex=base_bg, fg_hex=base_fg, border_hex=base_bd, font_sp=9.5, height_dp=28,
                 on_press_cb=lambda idx=i: self.show_chart(idx),
             )
             nav2.add_widget(btn)
             self.chart_buttons.append(btn)
         box.add_widget(nav2)
 
-        box.add_widget(
-            WrapLabel(
-                "Blue: BLT Physics (1-10)  |  Purple: Process & Shift Trend (11-15)",
-                fg_hex=eng.C_MUTED, font_sp=9.5, halign="center", pad_x=2, pad_y=1, min_h=16,
-            )
+        self._t5_legend_lbl = WrapLabel(
+            "Blue: BLT Physics (1-10)  |  Purple: Process & Shift Trend (11-15)",
+            fg_hex=eng.C_MUTED, font_sp=9.5, halign="center", pad_x=2, pad_y=1, min_h=16,
         )
+        box.add_widget(self._t5_legend_lbl)
 
         # Rendered Matplotlib PNG Image Host
         img_host = BgBox(
@@ -4079,32 +5061,18 @@ class BFMasterKivyApp(App):
         img_host.add_widget(self.chart_img)
         box.add_widget(img_host)
 
-        # Bottom Export, Log & Live BLT Re-Run Bar
+        # Bottom Export, Log & Live BLT Re-Run Bar (Tiered)
         exp_bar = GridLayout(cols=4, size_hint_y=None, height=dp(36), spacing=dp(3))
-        exp_bar.add_widget(
-            FlatButton(
-                "SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=9.8, height_dp=36,
-                on_press_cb=self.on_export_master_pdf,
-            )
-        )
-        exp_bar.add_widget(
-            FlatButton(
-                "15 PNGs", bg_hex=eng.C_BLUE, font_sp=9.8, height_dp=36,
-                on_press_cb=self.on_export_all_pngs,
-            )
-        )
-        exp_bar.add_widget(
-            FlatButton(
-                "LOG SHIFT", bg_hex="#0F766E", font_sp=9.8, height_dp=36,
-                on_press_cb=self.on_log_shift_snapshot,
-            )
-        )
-        exp_bar.add_widget(
-            FlatButton(
-                "RE-RUN BLT", bg_hex=eng.C_GREEN, font_sp=9.8, height_dp=36,
-                on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False),
-            )
-        )
+        self._t5_exp_bar = exp_bar
+        # tuples: (widget, min_tier, only_basic)
+        self._t5_exp_items = [
+            (FlatButton("BURDEN PDF", bg_hex=eng.C_BLUE,   font_sp=9.8, height_dp=36, on_press_cb=self.on_export_burden_pdf), "basic", True),
+            (FlatButton("SAVE .TXT",  bg_hex=eng.C_SLATE,  font_sp=9.8, height_dp=36, on_press_cb=self.on_export_report_txt), "basic", True),
+            (FlatButton("SHIFT PDF",  bg_hex=eng.C_PURPLE, font_sp=9.8, height_dp=36, on_press_cb=self.on_export_master_pdf), "pro",    False),
+            (FlatButton("15 PNGs",    bg_hex=eng.C_BLUE,   font_sp=9.8, height_dp=36, on_press_cb=self.on_export_all_pngs),   "expert", False),
+            (FlatButton("LOG SHIFT",  bg_hex="#0F766E",    font_sp=9.8, height_dp=36, on_press_cb=self.on_log_shift_snapshot), "pro",   False),
+            (FlatButton("RE-RUN BLT", bg_hex=eng.C_GREEN,  font_sp=9.8, height_dp=36, on_press_cb=lambda: self._on_run_blt_pressed(switch_to_charts=False)), "pro", False),
+        ]
         box.add_widget(exp_bar)
 
         self._style_chart_buttons(0)
@@ -4113,18 +5081,27 @@ class BFMasterKivyApp(App):
         for i, btn in enumerate(self.chart_buttons):
             is_blt = i < eng.BLT_CHART_COUNT
             if i == active_idx:
-                btn.set_style(bg_hex=eng.C_BLUE if is_blt else eng.C_PURPLE, fg_hex="#FFFFFF")
+                btn.set_style(
+                    bg_hex=eng.C_BLUE if is_blt else eng.C_PURPLE,
+                    fg_hex="#FFFFFF",
+                    border_hex="#1E40AF" if is_blt else "#4C1D95",
+                )
             else:
                 btn.set_style(
-                    bg_hex="#DCE6F1" if is_blt else "#EDE9FE",
-                    fg_hex=eng.C_NAVY if is_blt else eng.C_PURPLE,
+                    bg_hex="#E0F2FE" if is_blt else "#F3E8FF",
+                    fg_hex="#0C4A6E" if is_blt else "#5B21B6",
+                    border_hex="#7DD3FC" if is_blt else "#C4B5FD",
                 )
 
     def switch_chart(self, delta):
-        self.show_chart((self.current_chart + delta) % len(eng.CHART_NAMES))
+        allowed = self._allowed_charts or list(range(len(eng.CHART_NAMES)))
+        pos = allowed.index(self.current_chart) if self.current_chart in allowed else 0
+        self.show_chart(allowed[(pos + delta) % len(allowed)])
 
     def show_chart(self, idx):
         idx = int(idx) % len(eng.CHART_NAMES)
+        if self._allowed_charts and idx not in self._allowed_charts:
+            idx = self._allowed_charts[0]
         self.current_chart = idx
         if self.lbl_chart_title is not None:
             self.lbl_chart_title.text = eng.CHART_NAMES[idx]
@@ -4455,18 +5432,15 @@ class BFMasterKivyApp(App):
         box.add_widget(self._rpt_meta_lbl)
 
         btn_row = GridLayout(cols=4, size_hint_y=None, height=dp(34), spacing=dp(3))
-        btn_row.add_widget(
-            FlatButton("COPY TXT", bg_hex=eng.C_SLATE, font_sp=10, height_dp=34, on_press_cb=self._copy_shift_report)
-        )
-        btn_row.add_widget(
-            FlatButton("SAVE .TXT", bg_hex=eng.C_BLUE, font_sp=10, height_dp=34, on_press_cb=self.on_export_report_txt)
-        )
-        btn_row.add_widget(
-            FlatButton("SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=10, height_dp=34, on_press_cb=self.on_export_master_pdf)
-        )
-        btn_row.add_widget(
-            FlatButton("REFRESH", bg_hex=eng.C_GREEN, font_sp=10, height_dp=34, on_press_cb=self._refresh_shift_report_text)
-        )
+        self._t5_rpt_btn_row = btn_row
+        self._t5_rpt_btn_items = [
+            (FlatButton("COPY TXT",  bg_hex=eng.C_SLATE,  font_sp=10, height_dp=34, on_press_cb=self._copy_shift_report),       "basic"),
+            (FlatButton("SAVE .TXT", bg_hex=eng.C_BLUE,   font_sp=10, height_dp=34, on_press_cb=self.on_export_report_txt),     "basic"),
+            (FlatButton("SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=10, height_dp=34, on_press_cb=self.on_export_master_pdf),     "pro"),
+            (FlatButton("REFRESH",   bg_hex=eng.C_GREEN,  font_sp=10, height_dp=34, on_press_cb=self._refresh_shift_report_text), "basic"),
+        ]
+        for w, _ in self._t5_rpt_btn_items:
+            btn_row.add_widget(w)
         box.add_widget(btn_row)
 
         sv_host = BgBox(orientation="vertical", bg_hex=eng.C_CARD, border_hex="#94A3B8", padding=dp(4))
@@ -4576,14 +5550,15 @@ class BFMasterKivyApp(App):
         self._param_paths_lbl = None
         self.param_cards = []
 
-        # Fixed Top Control Bar
+        # Fixed Top Control Ribbon
         top_bar = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
             height=dp(36),
-            padding=(dp(3), dp(3)),
-            spacing=dp(3),
+            padding=(dp(4), dp(3)),
+            spacing=dp(4),
         )
         self._param_toggle_btn = FlatButton(
             "Open All", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=30,
@@ -4602,10 +5577,17 @@ class BFMasterKivyApp(App):
         wrap.add_widget(top_bar)
 
         self.tab6_scroll, parent = make_scroll_container()
+        self._t6_parent = parent
         wrap.add_widget(self.tab6_scroll)
 
         # 0. Plant Identity & Storage Info
-        c_id = Card("PLANT IDENTITY & ANDROID STORAGE PATHS", header_bg=eng.C_NAVY)
+        c_id = Card(
+            "PLANT NAME, SETTINGS & EXPORTS",
+            header_bg=eng.C_NAVY,
+            help_cb=lambda: self._show_card_help("t6_params"),
+            hint_text=eng.TAB_SIMPLE_GUIDES["params"],
+        )
+        self._hint_cards.append(c_id)
         parent.add_widget(c_id)
 
         r_pl = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
@@ -4645,7 +5627,7 @@ class BFMasterKivyApp(App):
         c_geo.body.add_widget(g_geo)
 
         # 2. Burden Yield & Slag Model Settings
-        c_yld = CollapsibleCard("2. BURDEN YIELD & SLAG SETTINGS", expanded=True, accent="#1E4B52")
+        c_yld = CollapsibleCard("2. BURDEN YIELD & SLAG SETTINGS", expanded=True, accent=eng.C_RES_HDR)
         self.param_cards.append(c_yld)
         parent.add_widget(c_yld)
         g_yld, _ = self._make_kv_grid([
@@ -4656,19 +5638,6 @@ class BFMasterKivyApp(App):
             ("Minor Slag (%)",    self.param_vars["minor_slag_pct"], "minor_slag_pct"),
         ], cols=4)
         c_yld.body.add_widget(g_yld)
-
-        r_bd = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
-        r_bd.add_widget(
-            WrapLabel("Belly Density Mode:", fg_hex=eng.C_TEXT, font_sp=11, bold=True, size_hint_x=0.46, min_h=30)
-        )
-        spn_bd = StyledSpinner(
-            text=self.param_vars["belly_dens_mode"].get(),
-            values=("Density 1", "Density 2"),
-            height_dp=30, font_sp=11, size_hint_x=0.54,
-        )
-        self.param_vars["belly_dens_mode"].bind_spinner(spn_bd)
-        r_bd.add_widget(spn_bd)
-        c_yld.body.add_widget(r_bd)
 
         r_cas = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(30), spacing=dp(4))
         chk_cas = CheckBox(
@@ -4701,7 +5670,7 @@ class BFMasterKivyApp(App):
         c_qc.body.add_widget(g_qc)
 
         # 4. Blast, RAFT, Permeability & Melting Cap Constants
-        c_blc = CollapsibleCard("4. BLAST, RAFT, PERM-K & MELT CONSTANTS", expanded=False, accent="#1E4B52")
+        c_blc = CollapsibleCard("4. BLAST, RAFT, PERM-K & MELT CONSTANTS", expanded=False, accent=eng.C_RES_HDR)
         self.param_cards.append(c_blc)
         parent.add_widget(c_blc)
         g_blc, _ = self._make_kv_grid([
@@ -4749,7 +5718,7 @@ class BFMasterKivyApp(App):
         c_nf.body.add_widget(g_nf)
 
         # 6. Hearth Carbon Saturation & Deadman DCI Constants
-        c_dci = CollapsibleCard("6. HEARTH CARBON SAT & DCI CONSTANTS", expanded=False, accent="#1E4B52")
+        c_dci = CollapsibleCard("6. HEARTH CARBON SAT & DCI CONSTANTS", expanded=False, accent=eng.C_RES_HDR)
         self.param_cards.append(c_dci)
         parent.add_widget(c_dci)
         g_dci, _ = self._make_kv_grid([
@@ -4791,34 +5760,38 @@ class BFMasterKivyApp(App):
         parent.add_widget(c_exp)
 
         exp_g = GridLayout(cols=2, size_hint_y=None, height=dp(156), spacing=dp(4))
-        exp_g.add_widget(
-            FlatButton("1-PAGE BURDEN PDF", bg_hex=eng.C_BLUE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_burden_pdf)
-        )
-        exp_g.add_widget(
-            FlatButton("18-PAGE SHIFT PDF", bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_master_pdf)
-        )
-        exp_g.add_widget(
-            FlatButton("SAVE ALL 15 PNGs", bg_hex="#0F766E", font_sp=10.5, height_dp=36, on_press_cb=self.on_export_all_pngs)
-        )
-        exp_g.add_widget(
-            FlatButton("EXPORT REPORT .TXT", bg_hex=eng.C_SLATE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_report_txt)
-        )
-        exp_g.add_widget(
-            FlatButton("SHARE LAST PDF", bg_hex=eng.C_GREEN, font_sp=10.5, height_dp=36, on_press_cb=self.on_share_last_pdf)
-        )
-        exp_g.add_widget(
-            FlatButton("LOG SHIFT SNAPSHOT", bg_hex="#0E7490", font_sp=10.5, height_dp=36, on_press_cb=self.on_log_shift_snapshot)
-        )
-        exp_g.add_widget(
-            FlatButton("BACKUP JSON", bg_hex="#1D4ED8", font_sp=10.5, height_dp=36, on_press_cb=self.on_backup_defaults_json)
-        )
-        exp_g.add_widget(
-            FlatButton("RESTORE JSON", bg_hex=eng.C_AMBER, font_sp=10.5, height_dp=36, on_press_cb=self.on_restore_defaults_json)
-        )
+        self._t6_exp_grid = exp_g
+        self._t6_exp_grid_items = [
+            (FlatButton("1-PAGE BURDEN PDF",  bg_hex=eng.C_BLUE,   font_sp=10.5, height_dp=36, on_press_cb=self.on_export_burden_pdf),    "basic"),
+            (FlatButton("EXPORT REPORT .TXT", bg_hex=eng.C_SLATE,  font_sp=10.5, height_dp=36, on_press_cb=self.on_export_report_txt),    "basic"),
+            (FlatButton("18-PAGE SHIFT PDF",  bg_hex=eng.C_PURPLE, font_sp=10.5, height_dp=36, on_press_cb=self.on_export_master_pdf),    "pro"),
+            (FlatButton("SHARE LAST PDF",     bg_hex=eng.C_GREEN,  font_sp=10.5, height_dp=36, on_press_cb=self.on_share_last_pdf),       "pro"),
+            (FlatButton("LOG SHIFT SNAPSHOT", bg_hex="#0E7490",    font_sp=10.5, height_dp=36, on_press_cb=self.on_log_shift_snapshot),   "pro"),
+            (FlatButton("SAVE ALL 15 PNGs",   bg_hex="#0F766E",    font_sp=10.5, height_dp=36, on_press_cb=self.on_export_all_pngs),      "expert"),
+            (FlatButton("BACKUP JSON",        bg_hex="#1D4ED8",    font_sp=10.5, height_dp=36, on_press_cb=self.on_backup_defaults_json), "expert"),
+            (FlatButton("RESTORE JSON",       bg_hex=eng.C_AMBER,  font_sp=10.5, height_dp=36, on_press_cb=self.on_restore_defaults_json),"expert"),
+        ]
+        for w, _ in self._t6_exp_grid_items:
+            exp_g.add_widget(w)
         c_exp.body.add_widget(exp_g)
-        c_exp.body.add_widget(
-            FlatButton("CLEAR SHIFT TREND LOG", bg_hex=eng.C_RED, font_sp=10.0, height_dp=32, on_press_cb=self.on_clear_shift_log)
-        )
+        btn_clr_log = FlatButton("CLEAR SHIFT TREND LOG", bg_hex=eng.C_RED, font_sp=10.0, height_dp=32, on_press_cb=self.on_clear_shift_log)
+        c_exp.body.add_widget(btn_clr_log)
+        self._t6_exp_body = c_exp.body
+        self._t6_exp_body_items = [
+            (exp_g,       "basic"),
+            (btn_clr_log, "expert"),
+        ]
+        self._t6_parent_items = [
+            (c_id,  "basic"),
+            (c_geo, "basic"),
+            (c_yld, "basic"),
+            (c_qc,  "basic"),
+            (c_blc, "pro"),
+            (c_nf,  "expert"),
+            (c_dci, "expert"),
+            (c_aw,  "expert"),
+            (c_exp, "basic"),
+        ]
 
     def _toggle_all_param_cards(self):
         self._param_all_expanded = not self._param_all_expanded
@@ -5069,27 +6042,31 @@ class BFMasterKivyApp(App):
         self._uc_sc_dirty = True
         self._uc_gas_mode = "Nm3 -> Am3"
 
-        # 4-Sub-Tab Bar
+        # Tiered Sub-Tab Ribbon (White Ribbon + Outlined Pills + Purple Active)
         sub_bar = BgGrid(
             cols=4,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
-            height=dp(34),
-            padding=(dp(2), dp(2)),
-            spacing=dp(2),
+            height=dp(36),
+            padding=(dp(3), dp(3)),
+            spacing=dp(3),
         )
-        for sid, label in (
-            ("conv",   "Converter"),
-            ("prefix", "SI q<->Q"),
-            ("sicgs",  "SI <-> CGS"),
-            ("bflive", "BF Live"),
+        self._t7_sub_bar = sub_bar
+        self._t7_sub_items = []
+        for sid, label, req_tier in (
+            ("conv",   "Converter",  "pro"),
+            ("prefix", "SI q<->Q",   "expert"),
+            ("sicgs",  "SI <-> CGS", "expert"),
+            ("bflive", "BF Live",    "pro"),
         ):
             btn = FlatButton(
-                label, bg_hex="#DCE6F1", fg_hex=eng.C_NAVY, font_sp=9.8, height_dp=30,
+                label, bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD, font_sp=9.8, height_dp=30,
                 on_press_cb=lambda k=sid: self._select_units_subtab(k),
             )
             sub_bar.add_widget(btn)
             self._uc_sub_btns[sid] = btn
+            self._t7_sub_items.append((btn, req_tier))
         wrap.add_widget(sub_bar)
 
         self.uc_sm = ScreenManager(transition=NoTransition())
@@ -5112,12 +6089,15 @@ class BFMasterKivyApp(App):
         self._recalc_sicgs_dim()
 
     def _select_units_subtab(self, sub_id, render_now=True):
+        if sub_id not in eng.UI_MODE_META[self.ui_mode]["units_subs"]:
+            sub_id = "conv"
         self._uc_active_sub = sub_id
         self.uc_sm.current = sub_id
         for sid, btn in self._uc_sub_btns.items():
             btn.set_style(
-                bg_hex=eng.C_PURPLE if sid == sub_id else "#DCE6F1",
+                bg_hex=eng.C_PURPLE if sid == sub_id else eng.C_PILL_BG,
                 fg_hex="#FFFFFF" if sid == sub_id else eng.C_NAVY,
+                border_hex="#4C1D95" if sid == sub_id else eng.C_PILL_BD,
             )
         if not render_now:
             return
@@ -5149,7 +6129,12 @@ class BFMasterKivyApp(App):
         self.uc_conv_scroll, parent = make_scroll_container()
         screen.add_widget(self.uc_conv_scroll)
 
-        c_cmd = Card("1. SMART QUICK-CONVERT (E.G. '450 nm to m')", header_bg=eng.C_PURPLE)
+        c_cmd = Card(
+            "1. SMART QUICK-CONVERT (E.G. '2.6 bar to psi')",
+            header_bg=eng.C_PURPLE,
+            hint_text=eng.TAB_SIMPLE_GUIDES["units"],
+        )
+        self._hint_cards.append(c_cmd)
         parent.add_widget(c_cmd)
 
         cmd_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(34), spacing=dp(4))
@@ -6145,11 +7130,12 @@ class BFMasterKivyApp(App):
 
         sub_bar = BgGrid(
             cols=5,
-            bg_hex="#DCE6F1",
+            bg_hex=eng.C_RIBBON_BG,
+            border_hex=eng.C_RIBBON_BD,
             size_hint_y=None,
-            height=dp(34),
-            padding=(dp(2), dp(2)),
-            spacing=dp(2),
+            height=dp(36),
+            padding=(dp(3), dp(3)),
+            spacing=dp(3),
         )
         for sid, label in (
             ("blt_tune", "BLT Tune"),
@@ -6159,7 +7145,7 @@ class BFMasterKivyApp(App):
             ("tuyavg",   "Tuy/Avg"),
         ):
             btn = FlatButton(
-                label, bg_hex="#DCE6F1", fg_hex=eng.C_NAVY, font_sp=9.0, height_dp=30,
+                label, bg_hex=eng.C_PILL_BG, fg_hex=eng.C_NAVY, border_hex=eng.C_PILL_BD, font_sp=9.0, height_dp=30,
                 on_press_cb=lambda k=sid: self._select_solvers_subtab(k),
             )
             sub_bar.add_widget(btn)
@@ -6187,8 +7173,9 @@ class BFMasterKivyApp(App):
         self.sv_sm.current = sub_id
         for sid, btn in self._sv_sub_btns.items():
             btn.set_style(
-                bg_hex=eng.C_PURPLE if sid == sub_id else "#DCE6F1",
+                bg_hex=eng.C_PURPLE if sid == sub_id else eng.C_PILL_BG,
                 fg_hex="#FFFFFF" if sid == sub_id else eng.C_NAVY,
+                border_hex="#4C1D95" if sid == sub_id else eng.C_PILL_BD,
             )
         if sync_now and not self._sv_inited:
             self._sync_solvers_from_live(silent=True)
@@ -6236,7 +7223,12 @@ class BFMasterKivyApp(App):
         self.sv_s2_scroll, parent = make_scroll_container()
         screen.add_widget(self.sv_s2_scroll)
 
-        c1 = Card("2A. REVERSE BLT MATRIX AUTO-TUNER (TARGET O/C -> RINGS)", header_bg=eng.C_NAVY)
+        c1 = Card(
+            "2A. REVERSE BLT MATRIX AUTO-TUNER (TARGET O/C -> RINGS)",
+            header_bg=eng.C_NAVY,
+            hint_text=eng.TAB_SIMPLE_GUIDES["solve"],
+        )
+        self._hint_cards.append(c1)
         parent.add_widget(c1)
 
         g1 = GridLayout(cols=4, size_hint_y=None, spacing=dp(3), row_default_height=dp(32))
