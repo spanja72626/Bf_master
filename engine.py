@@ -24,7 +24,7 @@ import matplotlib.gridspec as gridspec
 # ==============================================================================
 # PART 1: CORE CONFIGURATION, THEME, UNIFIED SCHEMA & ANDROID STORAGE HELPERS
 # ==============================================================================
-APP_VERSION = "3.0"
+APP_VERSION = "4.0"
 G = 9.81  # Gravity (m/s^2)
 DEFAULT_CONFIG_FILENAME = "bf_master_unified_defaults.json"
 BACKUP_CONFIG_FILENAME = "bf_master_defaults_backup.json"
